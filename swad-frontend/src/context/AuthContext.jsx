@@ -40,10 +40,11 @@ export function AuthProvider({ children }) {
       const response = await api.get('/customers/me/');
       const data = response?.data || response;
       if (data) {
-        localStorage.setItem('user_data', JSON.stringify(data));
-        setUser(data);
+        const merged = { ...(user || {}), ...data };
+        localStorage.setItem('user_data', JSON.stringify(merged));
+        setUser(merged);
       }
-      return data;
+      return data ? { ...(user || {}), ...data } : null;
     } catch (error) {
       console.warn('Failed to fetch customer profile:', error);
       return null;

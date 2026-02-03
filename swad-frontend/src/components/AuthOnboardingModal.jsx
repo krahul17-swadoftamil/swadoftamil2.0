@@ -99,6 +99,10 @@ export default function AuthOnboardingModal({ open, requirements, onClose }) {
 
     try {
       await login(phone, otp);
+      if (!requireAddress) {
+        onClose?.();
+        return;
+      }
       setStep("address");
     } catch (err) {
       setError(err?.message || "Invalid OTP");

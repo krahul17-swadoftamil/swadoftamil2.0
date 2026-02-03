@@ -31,6 +31,10 @@ api.interceptors.request.use(
       config.headers['X-CSRFToken'] = csrfToken;
       console.log("CSRF token added to request");
     }
+    const accessToken = localStorage.getItem('access_token');
+    if (accessToken) {
+      config.headers['Authorization'] = `Bearer ${accessToken}`;
+    }
 
     // Ensure JSON content-type for API requests to avoid accidental form-encoding
     if (!config.headers['Content-Type'] && !config.headers['content-type']) {
