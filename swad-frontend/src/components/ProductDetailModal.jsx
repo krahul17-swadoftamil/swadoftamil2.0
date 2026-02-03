@@ -1,38 +1,122 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   motion,
   AnimatePresence,
   useReducedMotion,
 } from "framer-motion";
 
-/* ================= SUPPRESS FRAMER MOTION WARNING ================= */
-const originalWarn = console.warn;
-console.warn = (...args) => {
-  if (args[0]?.includes?.("You have Reduced Motion enabled")) {
-    return; // Suppress this specific warning
-  }
-  originalWarn(...args);
-};
-
 import { useCart } from "../context/CartContext";
 import { resolveMediaUrl } from "../utils/media";
+import { useTheme } from "../context/ThemeContext";
+import { generateComboAIText } from "../utils/comboAI";
+import { ingredientWhyAI } from "../utils/ingredientAI";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { api } from "../api";
+import api from "../api";
 
-/* ================= COMPONENTS ================= */
-import SnackPickerModal from "./SnackPickerModal";
-import ItemCardMini from "./ItemCardMini";
-import SnackCard from "./SnackCard";
+/* ================= ICONS ================= */
+import {
+  ChefHat,
+  Wheat,
+  Leaf,
+  Droplets,
+  Candy,
+  Milk,
+  TreePalm,
+  Carrot,
+  Coffee,
+  Users,
+  Star,
+  Utensils,
+  Cookie,
+  Banana
+} from "lucide-react";
+
+/* ================= BUSINESS LOGIC HELPERS ================= */
+const getFoodIcon = (itemName) => {
+  const name = (itemName || '').toLowerCase();
+  if (name.includes('idli')) return ChefHat;
+  if (name.includes('dosa')) return ChefHat;
+  if (name.includes('sambar') || name.includes('rasam')) return ChefHat;
+  if (name.includes('chutney')) return ChefHat;
+  if (name.includes('murukku') || name.includes('mixture')) return Cookie;
+  if (name.includes('sweet')) return Candy;
+  if (name.includes('coffee') || name.includes('tea')) return Coffee;
+  return Utensils; // Default food icon
+};
+
+const getIngredientIcon = (ingredientName) => {
+  const name = (ingredientName || '').toLowerCase();
+  if (name.includes('rice')) return Wheat;
+  if (name.includes('urad') || name.includes('dal')) return Wheat;
+  if (name.includes('wheat') || name.includes('flour')) return Wheat;
+  if (name.includes('oil')) return Droplets;
+  if (name.includes('salt')) return Droplets;
+  if (name.includes('sugar')) return Candy;
+  if (name.includes('milk')) return Milk;
+  if (name.includes('coconut')) return TreePalm;
+  if (name.includes('chili') || name.includes('pepper')) return Leaf;
+  if (name.includes('onion')) return Carrot;
+  if (name.includes('tomato')) return Carrot;
+  if (name.includes('garlic')) return Carrot;
+  if (name.includes('ginger')) return Carrot;
+  if (name.includes('cumin') || name.includes('jeera')) return Leaf;
+  if (name.includes('turmeric')) return Leaf;
+  if (name.includes('coriander')) return Leaf;
+  return Carrot; // Default vegetable icon
+};
+
+const getIngredientWhy = (group) => {
+  return ingredientWhyAI(group.name, product.ai_language) || 'Prepared fresh using traditional methods';
+};
+
+const getPortionExplanation = (item, quantity, unit, allItems) => {
+  const itemName = (item.display_text || '').toLowerCase();
+  const qtyNum = Math.round(parseFloat(quantity));
+  
+  // Count idlis and dosas in the combo
+  const idliCount = allItems.filter(i => 
+    (i.display_text || '').toLowerCase().includes('idli')
+  ).reduce((sum, i) => sum + Math.round(parseFloat(i.quantity || i.display_quantity || 0)), 0);
+  
+  const dosaCount = allItems.filter(i => 
+    (i.display_text || '').toLowerCase().includes('dosa')
+  ).reduce((sum, i) => sum + Math.round(parseFloat(i.quantity || i.display_quantity || 0)), 0);
+  
+  const totalMainItems = idliCount + dosaCount;
+  
+  if (itemName.includes('sambar')) {
+    if (totalMainItems > 0) {
+      return `${qtyNum} ml sambar is ideal for ${totalMainItems} ${totalMainItems === 1 ? 'idli/dosa' : 'idlis/dosas'}.`;
+    }
+    return `${qtyNum} ml sambar provides the perfect balance of spice and comfort.`;
+  }
+  
+  if (itemName.includes('chutney')) {
+    if (totalMainItems > 0) {
+      return `${qtyNum} g ${itemName} complements ${totalMainItems} ${totalMainItems === 1 ? 'idli/dosa' : 'idlis/dosas'} perfectly.`;
+    }
+    return `${qtyNum} g ${itemName} adds the perfect tangy contrast.`;
+  }
+  
+  if (itemName.includes('idli')) {
+    return `${qtyNum} ${qtyNum === 1 ? 'piece' : 'pieces'} of steamed idli is a satisfying, healthy start to your day.`;
+  }
+  
+  if (itemName.includes('dosa')) {
+    return `${qtyNum} ${qtyNum === 1 ? 'dosa' : 'dosas'} delivers that perfect crispy exterior with soft interior.`;
+  }
+  
+  return `${qtyNum} ${unit} of ${item.display_text} is thoughtfully portioned for the best experience.`;
+};
 
 /* ======================================================
-   Premium ProductDetailModal — Luxury Combo Detail Experience
+   Modern ProductDetailModal — Fresh & Vibrant Design
    Features:
-   • Immersive hero section with dynamic gradients
-   • Sophisticated ingredient transparency
-   • Smart recommendations with micro-animations
-   • Premium visual hierarchy & spacing
-   • Enhanced mobile experience
+   • Vibrant gradient backgrounds
+   • Modern card-based layout
+   • Enhanced visual hierarchy
    • Smooth micro-interactions
+   • Improved image handling
 ====================================================== */
 
 export default function ProductDetailModal({
@@ -42,32 +126,72 @@ export default function ProductDetailModal({
   onRequireAuth = () => {},
 }) {
   const { addCombo, addSnack, addItem, openCheckout, total } = useCart();
+  const { theme } = useTheme();
   const reduceMotion = useReducedMotion();
 
+  // Theme-aware colors
+  const colors = {
+    background: theme === 'dark' ? '#0f0d0a' : '#f8f3ea',
+    card: theme === 'dark' ? '#15120d' : '#fffdf8',
+    text: theme === 'dark' ? '#f5f2ed' : '#1f1a14',
+    textSecondary: theme === 'dark' ? '#b8a999' : '#6b5f52',
+    border: theme === 'dark' ? 'rgba(255, 235, 205, 0.12)' : 'rgba(158, 120, 84, 0.2)',
+    accent: '#d97706'
+  };
+
+  const FALLBACK_IMAGE = "/assets/placeholder-combo.jpg";
+
   const [qty, setQty] = useState(1);
-  const [showDetails, setShowDetails] = useState(false);
   const [showSnackPicker, setShowSnackPicker] = useState(false);
   const [addingRecommendations, setAddingRecommendations] = useState(new Set());
   const [lowStockIngredients, setLowStockIngredients] = useState(new Set());
-  const [showingPortionInfo, setShowingPortionInfo] = useState(null);
-  const [showingWhy, setShowingWhy] = useState(null);
-  const [isImageLoaded, setIsImageLoaded] = useState(false);
-  const [showAllRecommendations, setShowAllRecommendations] = useState(false);
+  const [snacks, setSnacks] = useState([]);
+
+  // Grouped UI state
+  const [uiState, setUiState] = useState({
+    showDetails: false,
+    showAllRecommendations: false,
+    showAllIngredients: false,
+    showingPortionInfo: null,
+    showingWhy: null
+  });
+
+  useEffect(() => {
+    console.log("MODAL PRODUCT:", product);
+  }, [product]);
+
+  useEffect(() => {
+    console.log("COMBO FROM API:", product);
+  }, [product]);
 
   /* ================= ESC CLOSE ================= */
   useEffect(() => {
-    const esc = (e) => e.key === "Escape" && onClose?.();
+    const esc = (e) => {
+      if (e.key === "Escape") {
+        if (showSnackPicker) {
+          setShowSnackPicker(false);
+        } else {
+          onClose?.();
+        }
+      }
+    };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+  }, [onClose, showSnackPicker]);
 
   /* ================= RESET STATE ON PRODUCT CHANGE ================= */
   useEffect(() => {
-    setShowDetails(false);
-    setShowingWhy(null);
-    setShowingPortionInfo(null);
-    setIsImageLoaded(false);
-    setShowAllRecommendations(false);
+    setUiState(prev => ({
+      ...prev,
+      showDetails: false,
+      showingWhy: null,
+      showingPortionInfo: null
+    }));
+    setUiState(prev => ({
+      ...prev,
+      showAllRecommendations: false,
+      showAllIngredients: false
+    }));
   }, [product?.id]);
 
   /* ================= FETCH LOW STOCK INGREDIENTS ================= */
@@ -85,16 +209,42 @@ export default function ProductDetailModal({
     fetchLowStockIngredients();
   }, []);
 
+  /* ================= FETCH SNACKS ================= */
+  useEffect(() => {
+    const fetchSnacks = async () => {
+      try {
+        const response = await api.get("/snacks/snacks/");
+        setSnacks(response.data.results || []);
+      } catch (error) {
+        console.warn("Failed to fetch snacks:", error);
+        setSnacks([]);
+      }
+    };
+
+    if (showSnackPicker && snacks.length === 0) {
+      fetchSnacks();
+    }
+  }, [showSnackPicker, snacks.length]);
+
   if (!product || typeof product !== 'object') {
     return (
-      <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-card rounded-2xl p-6 text-center">
-          <div className="text-3xl mb-4">⚠️</div>
-          <h2 className="text-xl font-bold mb-2">Product Not Available</h2>
-          <p className="text-muted mb-4">This product information could not be loaded.</p>
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        style={{ background: 'linear-gradient(to bottom right, #1b150f, #0f0d0a)' }}>
+        <div className="w-full max-w-md glass rounded-3xl p-6 text-center shadow-2xl"
+             style={{ 
+               backgroundColor: theme === 'dark' ? 'rgba(18, 24, 33, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+               backdropFilter: 'blur(20px)',
+               border: `1px solid ${theme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`
+             }}>
+          <div className="text-6xl mb-4">⚠️</div>
+          <h2 className="text-title-sm font-bold mb-2"
+              style={{ color: colors.text }}>Product Not Available</h2>
+          <p className="mb-4"
+             style={{ color: colors.textSecondary }}>This product information could not be loaded.</p>
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-accent text-black rounded-lg font-semibold"
+            className="px-6 py-3 rounded-xl font-semibold transition-all duration-200"
+            style={{ backgroundColor: theme === 'dark' ? 'rgba(22, 30, 43, 0.2)' : 'rgba(0,0,0,0.1)', color: colors.text, borderColor: colors.border }}
           >
             Close
           </button>
@@ -106,434 +256,391 @@ export default function ProductDetailModal({
   const isCombo = Array.isArray(product.items);
 
   /* ================= IMAGE ================= */
-  const image = resolveMediaUrl(
-    product.primary_image ||
+  const image = useMemo(() => {
+    if (!product) return null;
+
+    const raw =
+      product.image_url ||
+      product.primary_image ||
       product.image ||
-      (Array.isArray(product.images) ? product.images[0] : null)
-  );
+      (product.images?.[0]?.image ?? null);
+
+    return resolveMediaUrl(raw);
+  }, [product]);
 
   /* ================= DATA ================= */
   const title = product.name || "Combo";
-  const price = Math.round(Number(product.selling_price || 0));
   const serves = product.serve_persons || product.serves || null;
 
-  /* ================= ICONS FOR WHAT YOU GET ================= */
-  const getFoodIcon = (itemName) => {
-    const name = (itemName || '').toLowerCase();
-    if (name.includes('idli')) return '🫓';
-    if (name.includes('dosa')) return '🥞';
-    if (name.includes('sambar') || name.includes('rasam')) return '🍲';
-    if (name.includes('chutney')) return '🥥';
-    if (name.includes('murukku') || name.includes('mixture')) return '🍪';
-    if (name.includes('sweet')) return '🍬';
-    if (name.includes('coffee') || name.includes('tea')) return '☕';
-    return '🍽️';
+  /* ================= PRICING CALCULATIONS ================= */
+  const getPricing = (product, qty) => {
+    const unitPrice = Math.round(Number(product.unit_price || product.selling_price || 0));
+    const totalPrice = Math.round(Number(product.total_price || (product.selling_price || 0) * qty));
+    return { unitPrice, totalPrice };
   };
 
-  const getIngredientIcon = (ingredientName) => {
-    const name = (ingredientName || '').toLowerCase();
-    if (name.includes('rice')) return '🌾';
-    if (name.includes('urad') || name.includes('dal')) return '🫘';
-    if (name.includes('wheat') || name.includes('flour')) return '🌾';
-    if (name.includes('oil')) return '🫒';
-    if (name.includes('salt')) return '🧂';
-    if (name.includes('sugar')) return '🧁';
-    if (name.includes('milk')) return '🥛';
-    if (name.includes('coconut')) return '🥥';
-    if (name.includes('chili') || name.includes('pepper')) return '🌶️';
-    if (name.includes('onion')) return '🧅';
-    if (name.includes('tomato')) return '🍅';
-    if (name.includes('garlic')) return '🧄';
-    if (name.includes('ginger')) return '🫚';
-    if (name.includes('cumin') || name.includes('jeera')) return '🫚';
-    if (name.includes('turmeric')) return '🫚';
-    if (name.includes('coriander')) return '🌿';
-    return '🥕'; // Default vegetable icon
-  };
+  const { unitPrice, totalPrice } = getPricing(product, qty);
 
-  const getIngredientWhy = (groupTitle) => {
-    const title = (groupTitle || '').toLowerCase();
-    if (title.includes('sambar')) return 'Toor dal gives body & protein to sambar';
-    if (title.includes('coconut chutney')) return 'Fresh coconut adds creaminess & traditional flavor';
-    if (title.includes('tomato chutney')) return 'Slow-cooked tomatoes create tangy sweetness';
-    if (title.includes('peanut chutney')) return 'Roasted peanuts provide nutty richness';
-    if (title.includes('idli')) return 'Fermented rice & urad dal create soft, fluffy texture';
-    if (title.includes('dosa')) return 'Rice & urad dal batter makes crispy exterior';
-    if (title.includes('murukku') || title.includes('mixture')) return 'Lentils & spices create crunchy traditional snack';
-    return 'Fresh ingredients selected for authentic South Indian taste';
+  const getTimeContext = () => {
+  const now = new Date();
+  const hour = now.getHours();
+  return {
+    isMorning: hour >= 6 && hour < 12,
+    isAfternoon: hour >= 12 && hour < 17,
+    isEvening: hour >= 17,
+    hour
   };
+};
 
-  const getPortionExplanation = (item, quantity, unit, allItems) => {
-    const itemName = (item.display_text || '').toLowerCase();
-    const qtyNum = Math.round(parseFloat(quantity));
-    
-    // Count idlis and dosas in the combo
-    const idliCount = allItems.filter(i => 
-      (i.display_text || '').toLowerCase().includes('idli')
-    ).reduce((sum, i) => sum + Math.round(parseFloat(i.quantity || i.display_quantity || 0)), 0);
-    
-    const dosaCount = allItems.filter(i => 
-      (i.display_text || '').toLowerCase().includes('dosa')
-    ).reduce((sum, i) => sum + Math.round(parseFloat(i.quantity || i.display_quantity || 0)), 0);
-    
-    const totalMainItems = idliCount + dosaCount;
-    
-    if (itemName.includes('sambar')) {
-      if (totalMainItems > 0) {
-        return `${qtyNum} ml sambar is ideal for ${totalMainItems} ${totalMainItems === 1 ? 'idli/dosa' : 'idlis/dosas'}.`;
+const getComboContext = (combo) => {
+  const comboName = (combo?.name || '').toLowerCase();
+  const hasIdli = comboName.includes('idli') || (combo?.items && Array.isArray(combo.items) && combo.items.some(item =>
+    (item.prepared_item_name || '').toLowerCase().includes('idli')
+  ));
+  const hasDosa = comboName.includes('dosa') || (combo?.items && Array.isArray(combo.items) && combo.items.some(item =>
+    (item.prepared_item_name || '').toLowerCase().includes('dosa')
+  ));
+  const isFamilySize = combo?.serve_persons >= 3;
+
+  return { hasIdli, hasDosa, isFamilySize, comboName };
+};
+
+const getStockContext = (lowStockIngredients) => {
+  return (ingredientName) => {
+    const name = ingredientName.toLowerCase();
+    return lowStockIngredients.has(name);
+  };
+};
+
+/* ================= RECOMMENDATION RULES ================= */
+const recommendationRules = [
+  // Morning rules
+  {
+    condition: ({ timeContext }) => timeContext.isMorning,
+    recommendations: [
+      {
+        id: 'extra-sambar',
+        name: 'Extra Sambar',
+        description: '100ml • Perfect for sharing',
+        price: 25,
+        icon: ChefHat,
+        category: 'sauce',
+        ingredients: ['vegetables', 'spices']
+      },
+      {
+        id: 'extra-idli',
+        name: 'Extra Idli',
+        description: '2 pieces • Steamed rice cakes',
+        price: 30,
+        icon: ChefHat,
+        category: 'item',
+        ingredients: ['rice', 'urad dal']
       }
-      return `${qtyNum} ml sambar provides the perfect balance of spice and comfort.`;
-    }
-    
-    if (itemName.includes('chutney')) {
-      if (totalMainItems > 0) {
-        return `${qtyNum} g ${itemName} complements ${totalMainItems} ${totalMainItems === 1 ? 'idli/dosa' : 'idlis/dosas'} perfectly.`;
+    ]
+  },
+  // Evening rules for family size
+  {
+    condition: ({ timeContext, comboContext }) => timeContext.isEvening && comboContext.isFamilySize,
+    recommendations: [
+      {
+        id: 'banana-chips',
+        name: 'Banana Chips',
+        description: 'Handmade • Evening snack',
+        price: 45,
+        icon: Banana,
+        category: 'snack',
+        ingredients: ['banana', 'oil']
       }
-      return `${qtyNum} g ${itemName} adds the perfect tangy contrast.`;
+    ]
+  },
+  // Evening snacks
+  {
+    condition: ({ timeContext }) => timeContext.isEvening,
+    recommendations: [
+      {
+        id: 'murukku',
+        name: 'Murukku',
+        description: 'Crispy snack • Traditional',
+        price: 35,
+        icon: Cookie,
+        category: 'snack',
+        ingredients: ['rice flour', 'oil']
+      }
+    ]
+  },
+  // Idli combos - stock aware
+  {
+    condition: ({ comboContext }) => comboContext.hasIdli,
+    recommendations: ({ stockContext }) => [
+      {
+        id: 'extra-sambar',
+        name: 'Extra Sambar',
+        description: '100ml • Perfect for sharing',
+        price: 25,
+        icon: ChefHat,
+        category: 'sauce',
+        ingredients: ['vegetables', 'spices']
+      },
+      // Prefer alternatives if coconut is low stock
+      ...(stockContext('coconut') ? (
+        !stockContext('tomato') ? [{
+          id: 'extra-chutney',
+          name: 'Extra Tomato Chutney',
+          description: '50g • Spicy & tangy',
+          price: 15,
+          icon: ChefHat,
+          category: 'sauce',
+          ingredients: ['tomato', 'spices']
+        }] : !stockContext('peanut') ? [{
+          id: 'peanut-chutney',
+          name: 'Extra Peanut Chutney',
+          description: '50g • Rich & nutty',
+          price: 18,
+          icon: ChefHat,
+          category: 'sauce',
+          ingredients: ['peanut', 'spices']
+        }] : []
+      ) : [{
+        id: 'extra-chutney',
+        name: 'Extra Coconut Chutney',
+        description: '50g • Traditional recipe',
+        price: 15,
+        icon: TreePalm,
+        category: 'sauce',
+        ingredients: ['coconut', 'spices']
+      }])
+    ]
+  },
+  // Dosa combos - similar logic
+  {
+    condition: ({ comboContext }) => comboContext.hasDosa,
+    recommendations: ({ stockContext }) => [
+      {
+        id: 'extra-sambar',
+        name: 'Extra Sambar',
+        description: '100ml • Perfect for sharing',
+        price: 25,
+        icon: ChefHat,
+        category: 'sauce',
+        ingredients: ['vegetables', 'spices']
+      },
+      // Same logic for dosa combos
+      ...(stockContext('coconut') ? (
+        !stockContext('tomato') ? [{
+          id: 'extra-chutney',
+          name: 'Extra Tomato Chutney',
+          description: '50g • Spicy & tangy',
+          price: 15,
+          icon: ChefHat,
+          category: 'sauce',
+          ingredients: ['tomato', 'spices']
+        }] : []
+      ) : [{
+        id: 'extra-chutney',
+        name: 'Extra Tomato Chutney',
+        description: '50g • Spicy & tangy',
+        price: 15,
+        icon: ChefHat,
+        category: 'sauce',
+        ingredients: ['tomato', 'spices']
+      }])
+    ]
+  }
+];
+
+const buildRecommendations = (timeContext, comboContext, stockContext, showAll = false) => {
+  // Afternoon = nothing, keep clean
+  if (timeContext.isAfternoon) return [];
+
+  const recommendations = [];
+  const addedIds = new Set();
+
+  const addRecommendation = (rec) => {
+    if (!addedIds.has(rec.id)) {
+      recommendations.push(rec);
+      addedIds.add(rec.id);
     }
-    
-    if (itemName.includes('idli')) {
-      return `${qtyNum} ${qtyNum === 1 ? 'piece' : 'pieces'} of steamed idli is a satisfying, healthy start to your day.`;
-    }
-    
-    if (itemName.includes('dosa')) {
-      return `${qtyNum} ${qtyNum === 1 ? 'dosa' : 'dosas'} delivers that perfect crispy exterior with soft interior.`;
-    }
-    
-    return `${qtyNum} ${unit} of ${item.display_text} is thoughtfully portioned for the best experience.`;
   };
 
-  /* ================= RECOMMENDATIONS LOGIC ================= */
+  // Apply rules
+  recommendationRules.forEach(rule => {
+    const context = { timeContext, comboContext, stockContext };
+    if (rule.condition(context)) {
+      const recs = typeof rule.recommendations === 'function' 
+        ? rule.recommendations(context) 
+        : rule.recommendations;
+      recs.forEach(addRecommendation);
+    }
+  });
+
+  // Always include one snack option if not evening and not already added
+  if (!recommendations.some(r => r.category === 'snack')) {
+    addRecommendation({
+      id: 'murukku',
+      name: 'Murukku',
+      description: 'Crispy snack • Traditional',
+      price: 35,
+      icon: Cookie,
+      category: 'snack',
+      ingredients: ['rice flour', 'oil']
+    });
+  }
+
+  // Add more recommendations when expanded
+  if (showAll) {
+    // Additional sauces
+    if (!addedIds.has('extra-coconut-chutney')) {
+      addRecommendation({
+        id: 'extra-coconut-chutney',
+        name: 'Extra Coconut Chutney',
+        description: '50g • Creamy & fresh',
+        price: 15,
+        icon: TreePalm,
+        category: 'sauce',
+        ingredients: ['coconut', 'spices']
+      });
+    }
+
+    if (!addedIds.has('peanut-chutney')) {
+      addRecommendation({
+        id: 'peanut-chutney',
+        name: 'Extra Peanut Chutney',
+        description: '50g • Rich & nutty',
+        price: 18,
+        icon: ChefHat,
+        category: 'sauce',
+        ingredients: ['peanut', 'spices']
+      });
+    }
+
+    // Additional snacks
+    addRecommendation({
+      id: 'mixture',
+      name: 'Mixture',
+      description: 'Savory snack mix • Traditional',
+      price: 40,
+      icon: Cookie,
+      category: 'snack',
+      ingredients: ['lentils', 'spices']
+    });
+
+    addRecommendation({
+      id: 'sweet-mixture',
+      name: 'Sweet Mixture',
+      description: 'Festive snack • Perfect finish',
+      price: 45,
+      icon: Candy,
+      category: 'snack',
+      ingredients: ['sugar', 'nuts']
+    });
+
+    // Beverages
+    addRecommendation({
+      id: 'filter-coffee',
+      name: 'South Indian Filter Coffee',
+      description: '200ml • Traditional brew',
+      price: 35,
+      icon: Coffee,
+      category: 'beverage',
+      ingredients: ['coffee', 'milk']
+    });
+
+    addRecommendation({
+      id: 'masala-tea',
+      name: 'Masala Tea',
+      description: '200ml • Spiced & aromatic',
+      price: 25,
+      icon: Coffee,
+      category: 'beverage',
+      ingredients: ['tea', 'spices']
+    });
+  }
+
+  return showAll ? recommendations : recommendations.slice(0, 3);
+};
+
   const getComplementaryRecommendations = (combo, showAll = false) => {
     try {
-      const now = new Date();
-      const hour = now.getHours();
-      const isMorning = hour >= 6 && hour < 12;
-      const isAfternoon = hour >= 12 && hour < 17;
-      const isEvening = hour >= 17;
+      const timeContext = getTimeContext();
+      const comboContext = getComboContext(combo);
+      const stockContext = getStockContext(lowStockIngredients);
 
-      // Time-sensitive logic: Afternoon = nothing, keep clean
-      if (isAfternoon) return [];
-
-      const recommendations = [];
-      const comboName = (combo?.name || '').toLowerCase();
-      const hasIdli = comboName.includes('idli') || (combo?.items && Array.isArray(combo.items) && combo.items.some(item => 
-        (item.prepared_item_name || '').toLowerCase().includes('idli')
-      ));
-      const hasDosa = comboName.includes('dosa') || (combo?.items && Array.isArray(combo.items) && combo.items.some(item => 
-        (item.prepared_item_name || '').toLowerCase().includes('dosa')
-      ));
-      const isFamilySize = combo?.serve_persons >= 3;
-
-      // Helper function to check if ingredient is low stock
-      const isLowStock = (ingredientName) => {
-        const name = ingredientName.toLowerCase();
-        return lowStockIngredients.has(name);
-      };
-
-      // Morning: Extra sambar, extra idli
-      if (isMorning) {
-        recommendations.push({
-          id: 'extra-sambar',
-          name: 'Extra Sambar',
-          description: '100ml • Perfect for sharing',
-          price: 25,
-          icon: '🍛',
-          category: 'sauce',
-          ingredients: ['vegetables', 'spices'] // Generic, not coconut-specific
-        });
-        recommendations.push({
-          id: 'extra-idli',
-          name: 'Extra Idli',
-          description: '2 pieces • Steamed rice cakes',
-          price: 30,
-          icon: '🫓',
-          category: 'item',
-          ingredients: ['rice', 'urad dal']
-        });
-      } else if (isEvening) {
-        // Evening: Snacks only
-        if (isFamilySize) {
-          recommendations.push({
-            id: 'banana-chips',
-            name: 'Banana Chips',
-            description: 'Handmade • Evening snack',
-            price: 45,
-            icon: '🍌',
-            category: 'snack',
-            ingredients: ['banana', 'oil']
-          });
-        }
-        recommendations.push({
-          id: 'murukku',
-          name: 'Murukku',
-          description: 'Crispy snack • Traditional',
-          price: 35,
-          icon: '🍪',
-          category: 'snack',
-          ingredients: ['rice flour', 'oil']
-        });
-      } else {
-        // Kitchen load-aware recommendations
-        // Base recommendations for idli combos
-        if (hasIdli) {
-          recommendations.push({
-            id: 'extra-sambar',
-            name: 'Extra Sambar',
-            description: '100ml • Perfect for sharing',
-            price: 25,
-            icon: '🍛',
-            category: 'sauce',
-            ingredients: ['vegetables', 'spices']
-          });
-
-          // Prefer alternatives if coconut is low stock
-          if (isLowStock('coconut')) {
-            // Coconut low - prefer tomato chutney or peanut chutney
-            if (!isLowStock('tomato')) {
-              recommendations.push({
-                id: 'extra-chutney',
-                name: 'Extra Tomato Chutney',
-                description: '50g • Spicy & tangy',
-                price: 15,
-                icon: '🍅',
-                category: 'sauce',
-                ingredients: ['tomato', 'spices']
-              });
-            } else if (!isLowStock('peanut')) {
-              recommendations.push({
-                id: 'peanut-chutney',
-                name: 'Extra Peanut Chutney',
-                description: '50g • Rich & nutty',
-                price: 18,
-                icon: '🥜',
-                category: 'sauce',
-                ingredients: ['peanut', 'spices']
-              });
-            }
-          } else {
-            // Coconut available - recommend coconut chutney
-            recommendations.push({
-              id: 'extra-chutney',
-              name: 'Extra Coconut Chutney',
-              description: '50g • Traditional recipe',
-              price: 15,
-              icon: '🥥',
-              category: 'sauce',
-              ingredients: ['coconut', 'spices']
-            });
-          }
-        }
-
-        // Base recommendations for dosa combos
-        if (hasDosa) {
-          recommendations.push({
-            id: 'extra-sambar',
-            name: 'Extra Sambar',
-            description: '100ml • Perfect for sharing',
-            price: 25,
-            icon: '🍛',
-            category: 'sauce',
-            ingredients: ['vegetables', 'spices']
-          });
-
-          // Same logic for dosa combos - prefer alternatives if coconut low
-          if (isLowStock('coconut')) {
-            if (!isLowStock('tomato')) {
-              recommendations.push({
-                id: 'extra-chutney',
-                name: 'Extra Tomato Chutney',
-                description: '50g • Spicy & tangy',
-                price: 15,
-                icon: '🍅',
-                category: 'sauce',
-                ingredients: ['tomato', 'spices']
-              });
-            } else if (!isLowStock('peanut')) {
-              recommendations.push({
-                id: 'peanut-chutney',
-                name: 'Extra Peanut Chutney',
-                description: '50g • Rich & nutty',
-                price: 18,
-                icon: '🥜',
-                category: 'sauce',
-                ingredients: ['peanut', 'spices']
-              });
-            }
-          } else {
-            recommendations.push({
-              id: 'extra-chutney',
-              name: 'Extra Tomato Chutney',
-              description: '50g • Spicy & tangy',
-              price: 15,
-              icon: '🍅',
-              category: 'sauce',
-              ingredients: ['tomato', 'spices']
-            });
-          }
-        }
-
-        // Always include one snack option if not evening
-        if (!recommendations.some(r => r.category === 'snack')) {
-          recommendations.push({
-            id: 'murukku',
-            name: 'Murukku',
-            description: 'Crispy snack • Traditional',
-            price: 35,
-            icon: '🍪',
-            category: 'snack',
-            ingredients: ['rice flour', 'oil']
-          });
-        }
-
-        // Add more recommendations when expanded
-        if (showAll) {
-          // Additional sauces
-          if (!recommendations.some(r => r.id === 'extra-coconut-chutney')) {
-            recommendations.push({
-              id: 'extra-coconut-chutney',
-              name: 'Extra Coconut Chutney',
-              description: '50g • Creamy & fresh',
-              price: 15,
-              icon: '🥥',
-              category: 'sauce',
-              ingredients: ['coconut', 'spices']
-            });
-          }
-
-          if (!recommendations.some(r => r.id === 'peanut-chutney')) {
-            recommendations.push({
-              id: 'peanut-chutney',
-              name: 'Extra Peanut Chutney',
-              description: '50g • Rich & nutty',
-              price: 18,
-              icon: '🥜',
-              category: 'sauce',
-              ingredients: ['peanut', 'spices']
-            });
-          }
-
-          // Additional snacks
-          recommendations.push({
-            id: 'mixture',
-            name: 'Mixture',
-            description: 'Savory snack mix • Traditional',
-            price: 40,
-            icon: '🥜',
-            category: 'snack',
-            ingredients: ['lentils', 'spices']
-          });
-
-          recommendations.push({
-            id: 'sweet-mixture',
-            name: 'Sweet Mixture',
-            description: 'Festive snack • Perfect finish',
-            price: 45,
-            icon: '🍬',
-            category: 'snack',
-            ingredients: ['sugar', 'nuts']
-          });
-
-          // Beverages
-          recommendations.push({
-            id: 'filter-coffee',
-            name: 'South Indian Filter Coffee',
-            description: '200ml • Traditional brew',
-            price: 35,
-            icon: '☕',
-            category: 'beverage',
-            ingredients: ['coffee', 'milk']
-          });
-
-          recommendations.push({
-            id: 'masala-tea',
-            name: 'Masala Tea',
-            description: '200ml • Spiced & aromatic',
-            price: 25,
-            icon: '🍵',
-            category: 'beverage',
-            ingredients: ['tea', 'spices']
-          });
-        }
-      }
-
-      return showAll ? recommendations : recommendations.slice(0, 3); // Show 3 initially, all when expanded
+      return buildRecommendations(timeContext, comboContext, stockContext, showAll);
     } catch (error) {
       console.warn('Error generating recommendations:', error);
       return [];
     }
   };
 
-  /* ================= GROUPED INGREDIENT DISPLAY ================= */
-  const getGroupedIngredients = (combo) => {
-    try {
-      if (!combo?.items || !Array.isArray(combo.items)) return [];
+/* ================= GROUPED INGREDIENT DISPLAY ================= */
+const getPreparationStyle = (item) => {
+  // Use Django's prepared_item_name if available
+  if (item.prepared_item_name) {
+    return item.prepared_item_name;
+  }
+  
+  // Fallback to existing logic
+  const name = (item.display_text || item.snack_name || '').toLowerCase();
+  if (name.includes('sambar')) return 'Traditional Style';
+  if (name.includes('coconut') && name.includes('chutney')) return 'Fresh Ground';
+  if (name.includes('tomato') && name.includes('chutney')) return 'Slow Cooked';
+  if (name.includes('peanut') && name.includes('chutney')) return 'Roasted & Ground';
+  if (name.includes('idli')) return 'Steamed Rice Cakes';
+  if (name.includes('dosa')) return 'Crispy Fermented';
+  return 'House Special';
+};
 
-      const groups = [];
-      const processedIngredients = new Set();
+const getGroupedIngredients = (combo) => {
+  try {
+    if (!combo?.items || !Array.isArray(combo.items)) return [];
 
-      // Helper to get preparation style
-      const getPreparationStyle = (item) => {
-        // Use Django's prepared_item_name if available
-        if (item.prepared_item_name) {
-          return item.prepared_item_name;
-        }
+    const groups = [];
+
+    // Process each item in the combo
+    combo.items.forEach((item) => {
+      if (!item || !item.recipe || !Array.isArray(item.recipe) || item.recipe.length === 0) return;
+
+      const itemName = item.display_text || item.snack_name || '';
+      if (!itemName) return;
+
+      const preparationStyle = getPreparationStyle(item);
+
+      // Collect unique ingredients for this preparation
+      const ingredients = [];
+      item.recipe.forEach((recipeItem) => {
+        if (!recipeItem || !recipeItem.ingredient_name) return;
         
-        // Fallback to existing logic
-        const name = (item.display_text || item.snack_name || '').toLowerCase();
-        if (name.includes('sambar')) return 'Traditional Style';
-        if (name.includes('coconut') && name.includes('chutney')) return 'Fresh Ground';
-        if (name.includes('tomato') && name.includes('chutney')) return 'Slow Cooked';
-        if (name.includes('peanut') && name.includes('chutney')) return 'Roasted & Ground';
-        if (name.includes('idli')) return 'Steamed Rice Cakes';
-        if (name.includes('dosa')) return 'Crispy Fermented';
-        return 'House Special';
-      };
-
-      // Process each item in the combo
-      combo.items.forEach((item) => {
-        if (!item || !item.recipe || !Array.isArray(item.recipe) || item.recipe.length === 0) return;
-
-        const itemName = item.display_text || item.snack_name || '';
-        if (!itemName) return;
-
-        const preparationStyle = getPreparationStyle(item);
-
-        // Collect unique ingredients for this preparation
-        const ingredients = [];
-        item.recipe.forEach((recipeItem) => {
-          if (!recipeItem || !recipeItem.ingredient_name) return;
-          
-          const ingredientName = recipeItem.ingredient_name;
-          // Skip common repetitive ingredients like oil, water, salt
-          if (!['oil', 'water', 'salt', 'water ', 'oil ', 'salt '].some(skip =>
-            ingredientName.toLowerCase().includes(skip)
-          )) {
-            ingredients.push({
-              name: ingredientName,
-              icon: getIngredientIcon(ingredientName)
-            });
-          }
-        });
-
-        if (ingredients.length > 0) {
-          groups.push({
-            title: itemName,
-            subtitle: preparationStyle,
-            ingredients: ingredients.slice(0, 6) // Limit to 6 ingredients per group
+        const ingredientName = recipeItem.ingredient_name;
+        // Skip common repetitive ingredients like oil, water, salt
+        if (!['oil', 'water', 'salt', 'water ', 'oil ', 'salt '].some(skip =>
+          ingredientName.toLowerCase().includes(skip)
+        )) {
+          ingredients.push({
+            name: ingredientName,
+            icon: getIngredientIcon(ingredientName)
           });
         }
       });
 
-      return groups;
-    } catch (error) {
-      console.warn('Error processing grouped ingredients:', error);
-      return [];
-    }
-  };
+      if (ingredients.length > 0) {
+        groups.push({
+          title: itemName,
+          subtitle: preparationStyle,
+          why_text: item.why_text,
+          ingredients: ingredients.slice(0, 6) // Limit to 6 ingredients per group
+        });
+      }
+    });
 
-  const groupedIngredients = getGroupedIngredients(product);
-  const recommendations = getComplementaryRecommendations(product, showAllRecommendations);
+    return groups;
+  } catch (error) {
+    console.warn('Error processing grouped ingredients:', error);
+    return [];
+  }
+};
+
+  const groupedIngredients = useMemo(() => getGroupedIngredients(product), [product]);
+  const recommendations = useMemo(() => getComplementaryRecommendations(product, uiState.showAllRecommendations), [product, uiState.showAllRecommendations, lowStockIngredients]);
   const handleAddRecommendation = async (recommendation) => {
     // Show adding effect
     setAddingRecommendations(prev => new Set(prev).add(recommendation.id));
@@ -571,93 +678,97 @@ export default function ProductDetailModal({
   };
 
   /* ================= ENHANCED MOTION ================= */
-  const modalAnim = reduceMotion
-    ? {}
-    : {
-        hidden: { opacity: 0, scale: 0.95, y: 20 },
-        visible: {
-          opacity: 1,
-          scale: 1,
-          y: 0,
-          transition: {
-            type: "spring",
-            damping: 25,
-            stiffness: 300,
-            staggerChildren: 0.1
-          }
+  const animations = {
+    modal: reduceMotion
+      ? {}
+      : {
+          hidden: { opacity: 0, scale: 0.95, y: 20 },
+          visible: {
+            opacity: 1,
+            scale: 1,
+            y: 0,
+            transition: {
+              type: "spring",
+              damping: 25,
+              stiffness: 300,
+              staggerChildren: 0.1
+            }
+          },
+          exit: { opacity: 0, scale: 0.95, y: 10 }
         },
-        exit: { opacity: 0, scale: 0.95, y: 10 }
-      };
-
-  const contentAnim = reduceMotion
-    ? {}
-    : {
-        hidden: { opacity: 0, y: 20 },
-        visible: { opacity: 1, y: 0 }
-      };
+    content: reduceMotion
+      ? {}
+      : {
+          hidden: { opacity: 0, y: 20 },
+          visible: { opacity: 1, y: 0 }
+        }
+  };
 
   return (
-    <AnimatePresence>
+    <>
       <motion.div
-        className="fixed inset-0 z-50 bg-gradient-to-br from-black/90 via-black/80 to-black/90 backdrop-blur-xl flex items-center justify-center p-4 md:p-6 lg:p-8"
+        className="fixed inset-x-0 top-16 bottom-0 z-50 glass flex items-center justify-center p-4 md:p-6 lg:p-8"
+        style={{ backgroundColor: theme === 'dark' ? 'rgba(11, 15, 20, 0.6)' : 'rgba(246, 247, 251, 0.8)' }}
         onClick={onClose}
-        variants={modalAnim}
+        variants={animations.modal}
         initial="hidden"
         animate="visible"
         exit="exit"
       >
         <motion.div
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-lg md:max-w-2xl lg:max-w-4xl xl:max-w-5xl bg-gradient-to-b from-card via-card to-card/95 rounded-3xl overflow-hidden shadow-2xl border border-white/10 max-h-[90vh] md:max-h-[85vh] lg:max-h-[80vh] min-h-[600px] md:min-h-[700px] flex flex-col"
-          variants={contentAnim}
+          className="w-full max-w-lg md:max-w-2xl lg:max-w-4xl xl:max-w-5xl rounded-2xl md:rounded-3xl overflow-hidden max-h-[90vh] md:max-h-[85vh] lg:max-h-[80vh] min-h-[600px] md:min-h-[700px] flex flex-col"
+          style={{ 
+            backgroundColor: colors.card, 
+            borderColor: colors.border,
+            boxShadow: theme === 'dark' 
+              ? '0 12px 24px rgba(0,0,0,0.4)' 
+              : '0 10px 30px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)'
+          }}
+          variants={animations.content}
         >
           {(() => {
             // Handle potential errors in data processing
             const safeGroupedIngredients = groupedIngredients || [];
             const safeProduct = product || {};
-            const safePrice = price || 0;
+            const safeUnitPrice = unitPrice || 0;
+            const safeTotalPrice = totalPrice || 0;
 
             return (
               <>
                 {/* ================= PREMIUM HERO SECTION ================= */}
                 <div className="relative">
                   {/* HERO IMAGE WITH LOADING STATE */}
-                  <div className="relative aspect-[4/3] md:aspect-[16/9] lg:aspect-[16/8] bg-gradient-to-br from-amber-50 to-orange-100 overflow-hidden">
-                    {image ? (
-                        <>
-                          <motion.img
-                            src={image}
-                            alt={title}
-                            className="w-full h-full object-cover"
-                            initial={{ scale: 1.1, opacity: 0 }}
-                            animate={{
-                              scale: isImageLoaded ? 1 : 1.1,
-                              opacity: isImageLoaded ? 1 : 0
-                            }}
-                            transition={{ duration: 0.6, ease: "easeOut" }}
-                            onLoad={() => setIsImageLoaded(true)}
-                          />
-                          {!isImageLoaded && (
-                            <div className="absolute inset-0 bg-gradient-to-br from-amber-50 to-orange-100 animate-pulse" />
-                          )}
-                        </>
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-amber-50 to-orange-100">
-                          <div className="text-center">
-                            <div className="text-6xl mb-2">🍽️</div>
-                            <div className="text-amber-600 font-medium">Traditional Breakfast</div>
-                          </div>
-                        </div>
-                      )}
+                  <div className="relative aspect-[4/3] md:aspect-[16/9] lg:aspect-[16/8] overflow-hidden"
+                       style={{ background: theme === 'dark' ? 'linear-gradient(to bottom right, #0B0F14, #121821)' : 'linear-gradient(to bottom right, #F6F7FB, #FFFFFF)' }}>
+                    {(image || FALLBACK_IMAGE) && (
+                      <motion.img
+                        src={image || FALLBACK_IMAGE}
+                        alt={title}
+                        className="w-full h-full object-cover"
+                        initial={{ scale: 1.05, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ duration: 0.5 }}
+                      />
+                    )}
 
-                      {/* SOPHISTICATED GRADIENT OVERLAYS */}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-                      <div className="absolute inset-0 bg-gradient-to-r from-black/20 via-transparent to-black/20" />
+                    {/* MODERN GRADIENT OVERLAYS */}
+                      <div className="absolute inset-0"
+                           style={{ background: theme === 'dark' ? 'linear-gradient(to top, rgba(0, 0, 0, 0.3), transparent, transparent)' : 'linear-gradient(to top, rgba(255, 255, 255, 0.3), transparent, transparent)' }} />
+                      <div className="absolute inset-0"
+                           style={{ background: theme === 'dark' ? 'linear-gradient(to right, rgba(0, 0, 0, 0.2), transparent, rgba(0, 0, 0, 0.2))' : 'linear-gradient(to right, rgba(255, 255, 255, 0.2), transparent, rgba(255, 255, 255, 0.2))' }} />
 
-                      {/* CLOSE BUTTON - PREMIUM STYLE */}
+                      {/* MODERN CLOSE BUTTON */}
                       <motion.button
                         onClick={onClose}
-                        className="absolute top-6 right-6 bg-white/10 backdrop-blur-md hover:bg-white/20 text-white rounded-full w-12 h-12 flex items-center justify-center transition-all duration-300 shadow-lg border border-white/20"
+                        className="absolute top-6 right-6 backdrop-blur-md hover:bg-opacity-30 text-foreground rounded-full w-12 h-12 flex items-center justify-center transition-all duration-300"
+                        style={{ 
+                          backgroundColor: theme === 'dark' ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.1)', 
+                          borderColor: colors.border,
+                          boxShadow: theme === 'dark' 
+                            ? '0 12px 24px rgba(0,0,0,0.4)' 
+                            : '0 10px 30px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)'
+                        }}
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.95 }}
                       >
@@ -666,10 +777,18 @@ export default function ProductDetailModal({
                         </svg>
                       </motion.button>
 
-                      {/* EMOTIONAL BADGE */}
+                      {/* MODERN BADGE */}
                       <div className="absolute top-6 left-6">
                         <motion.div
-                          className="bg-white/90 backdrop-blur-md text-black px-4 py-2 rounded-full text-sm font-semibold shadow-lg border border-white/20"
+                          className="absolute top-6 left-6 px-4 py-2 rounded-full text-meta-sm font-semibold"
+                          style={{ 
+                            backgroundColor: 'rgba(217, 119, 6, 0.1)', 
+                            borderColor: 'rgba(217, 119, 6, 0.3)', 
+                            color: '#d97706',
+                            boxShadow: theme === 'dark' 
+                              ? '0 12px 24px rgba(0,0,0,0.4)' 
+                              : '0 10px 30px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)'
+                          }}
                           initial={{ opacity: 0, x: -20 }}
                           animate={{ opacity: 1, x: 0 }}
                           transition={{ delay: 0.3 }}
@@ -680,24 +799,34 @@ export default function ProductDetailModal({
                     </div>
 
                     {/* TITLE SECTION - FLOATING DESIGN */}
-                    <div className="absolute bottom-0 left-0 right-0 p-6">
+                    <div className="absolute bottom-0 left-0 right-0 p-4">
                       <motion.div
-                        className="bg-white/95 backdrop-blur-md rounded-2xl p-6 shadow-xl border border-white/20"
+                        className="glass rounded-2xl p-4 shadow-xl mx-2 border"
+                        style={{
+                          background:
+                            theme === 'dark'
+                              ? 'linear-gradient(to bottom right, rgba(18,24,33,0.9), rgba(11,15,20,0.9))'
+                              : 'linear-gradient(to bottom right, rgba(255,255,255,0.9), rgba(246,247,251,0.9))',
+                          backdropFilter: 'blur(16px)',
+                          borderColor: theme === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'
+                        }}
                         initial={{ opacity: 0, y: 20 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.4 }}
                       >
-                        <h1 className="text-2xl font-bold text-gray-900 mb-2">{title}</h1>
-                        <div className="flex items-center gap-4 text-sm text-gray-600">
+                        <h1 className="text-title-sm font-inter font-semibold mb-2"
+                            style={{ color: colors.text }}>{title}</h1>
+                        <div className="flex items-center gap-3 text-body-sm font-inter font-normal mb-2"
+                             style={{ color: theme === 'dark' ? '#9AA4B2' : '#6B7280' }}>
                           {serves && (
                             <div className="flex items-center gap-1">
-                              <span className="text-lg">👥</span>
+                              <Users className="w-4 h-4" style={{ color: theme === 'dark' ? '#9AA4B2' : '#6B7280' }} />
                               <span className="font-medium">Serves {serves}</span>
                             </div>
                           )}
                           <div className="flex items-center gap-1">
-                            <span className="text-lg">⭐</span>
-                            <span className="font-medium">Premium Quality</span>
+                            <Star className="w-4 h-4" style={{ color: '#d97706' }} />
+                            <span className="font-medium" style={{ color: '#d97706' }}>Prepared fresh today</span>
                           </div>
                         </div>
                       </motion.div>
@@ -705,13 +834,49 @@ export default function ProductDetailModal({
                   </div>
 
                   {/* ================= PREMIUM CONTENT SECTION ================= */}
-                  <div className="flex-1 overflow-y-auto overflow-x-hidden px-6 pb-6 pt-4 scrollbar-thin scrollbar-thumb-accent/20 scrollbar-track-transparent hover:scrollbar-thumb-accent/30 relative"
+                  <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 md:px-6 lg:px-8 pb-6 pt-20 relative"
                        style={{
                          scrollbarWidth: 'thin',
-                         scrollbarColor: 'rgba(251, 146, 60, 0.2) transparent'
+                         scrollbarColor: theme === 'dark' ? 'rgba(154, 162, 178, 0.3) rgba(255, 255, 255, 0.05)' : 'rgba(156, 163, 175, 0.3) transparent'
                        }}>
                     {/* SCROLL INDICATOR */}
-                    <div className="absolute bottom-0 left-0 right-0 h-6 bg-gradient-to-t from-white/20 to-transparent pointer-events-none z-10"></div>
+                    <div className="absolute bottom-0 left-0 right-0 h-6 pointer-events-none z-10"
+                         style={{ background: 'linear-gradient(to top, rgba(255, 255, 255, 0.2), transparent)' }}></div>
+
+                    {/* ================= HEADER SECTION (Price + Serve) ================= */}
+                    <header className="space-y-2 mb-8">
+                      <h1 className="text-title-sm font-inter font-semibold"
+                          style={{ color: colors.text }}>
+                        {product.name}
+                      </h1>
+
+                      <div className="mt-3 text-body-sm font-inter font-normal leading-relaxed"
+                           style={{ color: colors.textSecondary }}>
+                        {generateComboAIText(product)}
+                      </div>
+
+                      <p className="text-body-sm font-inter font-normal"
+                         style={{ color: colors.textSecondary }}>
+                        Serves {product.serve_persons} • Authentic Tamil Breakfast
+                      </p>
+
+                      <div className="flex items-center gap-3">
+                        <span className="text-title font-inter font-bold"
+                              style={{ color: '#d97706' }}>
+                          ₹{product.selling_price}
+                        </span>
+                        <span className="text-body-sm font-inter font-normal"
+                              style={{ color: '#9AA4B2' }}>per combo</span>
+                      </div>
+                    </header>
+
+                    {/* ================= OFFER / BADGE SECTION ================= */}
+                    {product.offer && (
+                      <div className="badge-glow inline-flex items-center gap-2 px-3 py-1 rounded-full text-meta-sm font-medium">
+                        🎉 {product.offer}
+                      </div>
+                    )}
+
                     {/* PRICE DISPLAY - PROMINENT */}
                     <motion.div
                       className="text-center mb-8"
@@ -719,8 +884,10 @@ export default function ProductDetailModal({
                       animate={{ opacity: 1, scale: 1 }}
                       transition={{ delay: 0.5 }}
                     >
-                      <div className="text-4xl font-bold text-accent mb-1">₹{price}</div>
-                      <div className="text-sm text-muted">per serving</div>
+                      <div className="text-title font-inter font-bold mb-1"
+                           style={{ color: '#d97706' }}>₹{unitPrice}</div>
+                      <div className="text-body-sm font-inter font-normal"
+                           style={{ color: theme === 'dark' ? '#9AA4B2' : '#6B7280' }}>per serving</div>
                     </motion.div>
 
                     {/* WHAT'S INCLUDED - ELEGANT CARDS */}
@@ -731,8 +898,10 @@ export default function ProductDetailModal({
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.6 }}
                       >
-                        <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                          <span className="w-2 h-2 bg-accent rounded-full"></span>
+                        <h3 className="text-section-sm font-inter font-semibold mb-4 flex items-center gap-2"
+                            style={{ color: colors.text }}>
+                          <span className="w-2 h-2 rounded-full"
+                                style={{ backgroundColor: theme === 'dark' ? '#9AA4B2' : '#6B7280' }}></span>
                           What's in your box
                         </h3>
                         <div className="space-y-3">
@@ -756,7 +925,16 @@ export default function ProductDetailModal({
                               return (
                                 <motion.div
                                   key={index}
-                                  className="bg-gradient-to-r from-surface/60 to-surface/40 rounded-xl p-4 border border-white/10 shadow-sm"
+                                  className="glass rounded-xl md:rounded-2xl p-5 md:p-6 lg:p-7 min-h-[120px] md:min-h-[140px] hover:translate-y-[-2px] hover:transition-all hover:duration-250 hover:ease-out active:scale-[0.98] transition-all duration-200 border"
+                                  style={{ 
+                                    background:
+                                      theme === 'dark'
+                                        ? 'linear-gradient(to bottom right, rgba(18,24,33,0.9), rgba(11,15,20,0.9))'
+                                        : 'linear-gradient(to bottom right, rgba(255,255,255,0.9), rgba(246,247,251,0.9))',
+                                    backdropFilter: 'blur(12px)',
+                                    borderColor: colors.border,
+                                    boxShadow: '0 4px 12px rgba(0,0,0,0.08)'
+                                  }}
                                   initial={{ opacity: 0, x: -20 }}
                                   animate={{ opacity: 1, x: 0 }}
                                   transition={{ delay: 0.7 + index * 0.1 }}
@@ -764,29 +942,62 @@ export default function ProductDetailModal({
                                 >
                                   <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-4">
-                                      <div className="w-12 h-12 bg-accent/10 rounded-full flex items-center justify-center text-2xl">
-                                        {getFoodIcon(item.snack_name || item.display_text)}
+                                      <div className="w-12 h-12 rounded-full flex items-center justify-center text-2xl"
+                                            style={{ backgroundColor: 'rgba(217, 119, 6, 0.1)' }}>
+                                        {(() => {
+                                          const IconComponent = getFoodIcon(item.snack_name || item.display_text);
+                                          return <IconComponent className="w-6 h-6" style={{ color: '#d97706' }} />;
+                                        })()}
                                       </div>
                                       <div>
-                                        <div className="font-semibold text-foreground">{item.display_text}</div>
-                                        <div className="text-sm text-muted">Fresh & authentic</div>
+                                        <div className="font-inter font-semibold"
+                                             style={{ color: colors.text }}>{item.display_text}</div>
+                                        <div className="text-body-sm font-inter font-normal"
+                                             style={{ color: colors.textSecondary }}>Fresh & authentic</div>
                                       </div>
                                     </div>
                                     {quantityDisplay && (
                                       <div className="flex items-center gap-2">
                                         <motion.div
-                                          className="px-3 py-1 bg-accent/10 border border-accent/20 rounded-full text-sm font-semibold text-accent"
+                                          className="px-3 py-1 border rounded-full text-meta-sm font-semibold"
+                                          style={{ backgroundColor: 'rgba(217, 119, 6, 0.1)', borderColor: 'rgba(217, 119, 6, 0.2)', color: '#d97706' }}
                                           whileHover={{ scale: 1.05 }}
                                         >
                                           {quantityDisplay}
                                         </motion.div>
                                         <motion.button
-                                          onClick={() => setShowingPortionInfo(showingPortionInfo === index ? null : index)}
-                                          className="w-6 h-6 bg-muted/20 hover:bg-muted/30 rounded-full flex items-center justify-center text-xs text-muted transition-colors"
-                                          whileHover={{ scale: 1.1 }}
+                                          onClick={() =>
+                                            setUiState(prev => ({
+                                              ...prev,
+                                              showingPortionInfo: prev.showingPortionInfo === index ? null : index
+                                            }))
+                                          }
+                                          className="
+                                            w-8 h-8
+                                            rounded-full
+                                            flex items-center justify-center
+                                            border
+                                            transition-all
+                                          "
+                                          style={{
+                                            backgroundColor:
+                                              theme === 'dark'
+                                                ? 'rgba(217,119,6,0.12)'
+                                                : 'rgba(217,119,6,0.08)',
+                                            borderColor:
+                                              theme === 'dark'
+                                                ? 'rgba(217,119,6,0.35)'
+                                                : 'rgba(217,119,6,0.25)',
+                                            color: '#d97706'
+                                          }}
+                                          animate={{
+                                            scale: uiState.showingPortionInfo === index ? [1, 1.1, 1] : 1
+                                          }}
+                                          whileHover={{ scale: 1.15 }}
                                           whileTap={{ scale: 0.9 }}
+                                          aria-label="Why this portion"
                                         >
-                                          ⓘ
+                                          <span className="text-xs font-bold">i</span>
                                         </motion.button>
                                       </div>
                                     )}
@@ -794,14 +1005,16 @@ export default function ProductDetailModal({
 
                                   {/* PORTION EXPLANATION TOOLTIP */}
                                   <AnimatePresence>
-                                    {showingPortionInfo === index && (
+                                    {uiState.showingPortionInfo === index && (
                                       <motion.div
                                         initial={{ height: 0, opacity: 0 }}
                                         animate={{ height: "auto", opacity: 1 }}
                                         exit={{ height: 0, opacity: 0 }}
-                                        className="mt-3 p-3 bg-accent/5 border border-accent/10 rounded-lg"
+                                        className="mt-3 p-3 rounded-lg"
+                                        style={{ backgroundColor: 'rgba(217, 119, 6, 0.05)', borderColor: 'rgba(217, 119, 6, 0.1)' }}
                                       >
-                                        <p className="text-sm text-accent font-medium">
+                                        <p className="text-body-sm font-inter font-medium"
+                                           style={{ color: '#d97706' }}>
                                           {getPortionExplanation(item, quantity, unit, product.items)}
                                         </p>
                                       </motion.div>
@@ -822,9 +1035,10 @@ export default function ProductDetailModal({
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.8 }}
                       >
-                        <h3 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                          <span className="text-amber-500">✨</span>
-                          Perfect Pairings
+                        <h3 className="text-section-sm font-inter font-semibold mb-4 flex items-center gap-2"
+                            style={{ color: colors.text }}>
+                          <Star className="w-5 h-5" style={{ color: colors.accent }} />
+                          Recommended with this combo
                         </h3>
                         <div className="grid grid-cols-1 gap-3">
                           {recommendations.slice(0, 3).map((rec, index) => {
@@ -832,7 +1046,16 @@ export default function ProductDetailModal({
                             return (
                               <motion.div
                                 key={rec.id}
-                                className="bg-gradient-to-r from-amber-50/50 to-orange-50/50 rounded-xl p-4 border border-amber-100/50 shadow-sm"
+                                className="glass rounded-xl md:rounded-2xl p-4 md:p-5 lg:p-6 min-h-[100px] md:min-h-[120px] hover:translate-y-[-2px] hover:transition-all hover:duration-250 hover:ease-out active:scale-[0.98] transition-all duration-200 border"
+                                style={{ 
+                                  background:
+                                    theme === 'dark'
+                                      ? 'linear-gradient(to bottom right, rgba(18,24,33,0.9), rgba(11,15,20,0.9))'
+                                      : 'linear-gradient(to bottom right, rgba(255,255,255,0.9), rgba(246,247,251,0.9))',
+                                  backdropFilter: 'blur(12px)',
+                                  borderColor: colors.border,
+                                  boxShadow: '0 4px 12px rgba(0,0,0,0.08)'
+                                }}
                                 initial={{ opacity: 0, scale: 0.9 }}
                                 animate={{ opacity: 1, scale: 1 }}
                                 transition={{ delay: 0.9 + index * 0.1 }}
@@ -840,24 +1063,31 @@ export default function ProductDetailModal({
                               >
                                 <div className="flex items-center justify-between">
                                   <div className="flex items-center gap-3">
-                                    <div className="text-2xl">{rec.icon}</div>
+                                    {(() => {
+                                      const IconComponent = rec.icon;
+                                      return <IconComponent className="w-5 h-5" style={{ color: theme === 'dark' ? '#9AA4B2' : '#6B7280' }} />;
+                                    })()}
                                     <div>
-                                      <div className="font-semibold text-foreground">{rec.name}</div>
-                                      <div className="text-sm text-muted">{rec.description}</div>
+                                      <div className="font-inter font-semibold"
+                                           style={{ color: colors.text }}>{rec.name}</div>
+                                      <div className="text-body-sm font-inter font-normal"
+                                           style={{ color: colors.textSecondary }}>{rec.description}</div>
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-3">
-                                    <div className="text-lg font-bold text-accent">₹{rec.price}</div>
+                                    <div className="text-section font-inter font-bold"
+                                         style={{ color: colors.accent }}>₹{rec.price}</div>
                                     <motion.button
                                       onClick={() => handleAddRecommendation(rec)}
                                       disabled={isAdding}
-                                      className="px-4 py-2 bg-accent/10 hover:bg-accent/20 text-accent text-sm font-semibold rounded-lg border border-accent/20 transition-all duration-200 disabled:opacity-50"
-                                      whileHover={{ scale: 1.05 }}
+                                      className="px-4 py-2 text-foreground text-meta-sm font-semibold rounded-lg transition-all duration-200 disabled:opacity-50"
+                                      style={{ backgroundColor: 'rgba(107, 114, 128, 0.1)', borderColor: 'rgba(107, 114, 128, 0.2)' }}
+                                      whileHover={{ scale: 1.05, backgroundColor: 'rgba(107, 114, 128, 0.2)' }}
                                       whileTap={{ scale: 0.95 }}
                                     >
                                       {isAdding ? (
                                         <div className="flex items-center gap-2">
-                                          <div className="w-3 h-3 border border-accent/30 border-t-accent rounded-full animate-spin"></div>
+                                          <div className="w-3 h-3 border border-gray-400/30 border-t-gray-600 rounded-full animate-spin"></div>
                                           Adding...
                                         </div>
                                       ) : (
@@ -872,7 +1102,7 @@ export default function ProductDetailModal({
 
                           {/* Expandable additional recommendations */}
                           <AnimatePresence>
-                            {showAllRecommendations && recommendations.length > 3 && (
+                            {uiState.showAllRecommendations && recommendations.length > 3 && (
                               <motion.div
                                 initial={{ height: 0, opacity: 0 }}
                                 animate={{ height: "auto", opacity: 1 }}
@@ -885,7 +1115,16 @@ export default function ProductDetailModal({
                                   return (
                                     <motion.div
                                       key={rec.id}
-                                      className="bg-gradient-to-r from-amber-50/50 to-orange-50/50 rounded-xl p-4 border border-amber-100/50 shadow-sm mb-3"
+                                      className="glass rounded-xl md:rounded-2xl p-4 md:p-5 lg:p-6 mb-3 min-h-[100px] md:min-h-[120px] hover:translate-y-[-2px] hover:transition-all hover:duration-250 hover:ease-out active:scale-[0.98] transition-all duration-200 border"
+                                      style={{ 
+                                        background:
+                                          theme === 'dark'
+                                            ? 'linear-gradient(to bottom right, rgba(18,24,33,0.9), rgba(11,15,20,0.9))'
+                                            : 'linear-gradient(to bottom right, rgba(255,255,255,0.9), rgba(246,247,251,0.9))',
+                                        backdropFilter: 'blur(12px)',
+                                        borderColor: colors.border,
+                                        boxShadow: '0 4px 12px rgba(0,0,0,0.08)'
+                                      }}
                                       initial={{ opacity: 0, y: 20 }}
                                       animate={{ opacity: 1, y: 0 }}
                                       transition={{ delay: index * 0.1 }}
@@ -893,24 +1132,28 @@ export default function ProductDetailModal({
                                     >
                                       <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-3">
-                                          <div className="text-2xl">{rec.icon}</div>
+                                          {(() => {
+                                            const IconComponent = rec.icon;
+                                            return <IconComponent className="w-5 h-5" style={{ color: theme === 'dark' ? '#9AA4B2' : '#6B7280' }} />;
+                                          })()}
                                           <div>
-                                            <div className="font-semibold text-foreground">{rec.name}</div>
-                                            <div className="text-sm text-muted">{rec.description}</div>
+                                            <div className="font-inter font-semibold text-foreground">{rec.name}</div>
+                                            <div className="text-body-sm font-inter font-normal text-muted">{rec.description}</div>
                                           </div>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                          <div className="text-lg font-bold text-accent">₹{rec.price}</div>
+                                          <div className="text-section font-inter font-bold text-accent">₹{rec.price}</div>
                                           <motion.button
                                             onClick={() => handleAddRecommendation(rec)}
                                             disabled={isAdding}
-                                            className="px-4 py-2 bg-accent/10 hover:bg-accent/20 text-accent text-sm font-semibold rounded-lg border border-accent/20 transition-all duration-200 disabled:opacity-50"
+                                            className="px-4 py-2 text-foreground text-meta-sm font-semibold rounded-lg transition-all duration-200 disabled:opacity-50"
+                                            style={{ backgroundColor: 'rgba(107, 114, 128, 0.1)', borderColor: 'rgba(107, 114, 128, 0.2)' }}
                                             whileHover={{ scale: 1.05 }}
                                             whileTap={{ scale: 0.95 }}
                                           >
                                             {isAdding ? (
                                               <div className="flex items-center gap-2">
-                                                <div className="w-3 h-3 border border-accent/30 border-t-accent rounded-full animate-spin"></div>
+                                                <div className="w-3 h-3 border border-gray-400/30 border-t-gray-600 rounded-full animate-spin"></div>
                                                 Adding...
                                               </div>
                                             ) : (
@@ -929,8 +1172,9 @@ export default function ProductDetailModal({
                           {/* Expand/Collapse Button */}
                           {recommendations.length > 3 && (
                             <motion.button
-                              onClick={() => setShowAllRecommendations(!showAllRecommendations)}
-                              className="w-full mt-2 py-3 px-4 bg-gradient-to-r from-accent/10 to-accent/5 hover:from-accent/20 hover:to-accent/10 text-accent font-semibold rounded-xl border border-accent/20 transition-all duration-300 flex items-center justify-center gap-2"
+                              onClick={() => setUiState(prev => ({ ...prev, showAllRecommendations: !prev.showAllRecommendations }))}
+                              className="w-full mt-2 py-3 px-4 font-semibold rounded-xl transition-all duration-300 flex items-center justify-center gap-2"
+                              style={{ background: 'linear-gradient(to right, rgba(217, 119, 6, 0.1), rgba(217, 119, 6, 0.1))', borderColor: 'rgba(217, 119, 6, 0.2)', color: '#d97706' }}
                               whileHover={{ scale: 1.02 }}
                               whileTap={{ scale: 0.98 }}
                               initial={{ opacity: 0 }}
@@ -938,12 +1182,12 @@ export default function ProductDetailModal({
                               transition={{ delay: 1.2 }}
                             >
                               <motion.span
-                                animate={{ rotate: showAllRecommendations ? 180 : 0 }}
+                                animate={{ rotate: uiState.showAllRecommendations ? 180 : 0 }}
                                 transition={{ duration: 0.2 }}
                               >
                                 ▼
                               </motion.span>
-                              {showAllRecommendations ? 'Show fewer options' : `View ${recommendations.length - 3} more add-ons`}
+                              {uiState.showAllRecommendations ? 'Show fewer options' : `View ${recommendations.length - 3} more add-ons`}
                             </motion.button>
                           )}
                         </div>
@@ -958,23 +1202,33 @@ export default function ProductDetailModal({
                       transition={{ delay: 1.0 }}
                     >
                       <motion.button
-                        onClick={() => setShowDetails(!showDetails)}
-                        className="w-full bg-gradient-to-r from-surface/60 to-surface/40 hover:from-surface/80 hover:to-surface/60 rounded-xl p-4 border border-white/10 shadow-sm transition-all duration-300"
-                        whileHover={{ scale: 1.01 }}
-                        whileTap={{ scale: 0.99 }}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-accent/10 rounded-full flex items-center justify-center">
-                              <span className="text-lg">🌿</span>
+                        onClick={() => setUiState(prev => ({ ...prev, showDetails: !prev.showDetails }))}
+                          className="w-full rounded-xl md:rounded-2xl p-4 md:p-5 lg:p-6 transition-all duration-300 min-h-[100px] md:min-h-[120px]"
+                          style={{ 
+                            background: theme === 'dark' ? 'linear-gradient(to right, #161E2B, #121821)' : 'linear-gradient(to right, #F6F7FB, #FFFFFF)', 
+                            borderColor: colors.border,
+                            boxShadow: theme === 'dark' 
+                              ? '0 12px 24px rgba(0,0,0,0.4)' 
+                              : '0 10px 30px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)'
+                          }}
+                          whileHover={{ scale: 1.01 }}
+                          whileTap={{ scale: 0.99 }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                              <div className="w-10 h-10 rounded-full flex items-center justify-center"
+                                   style={{ backgroundColor: theme === 'dark' ? 'rgba(217, 119, 6, 0.2)' : 'rgba(217, 119, 6, 0.1)' }}>
+                                <Leaf className="w-5 h-5" style={{ color: theme === 'dark' ? '#9AA4B2' : '#6B7280' }} />
+                              </div>
+                              <div>
+                                <div className="font-inter font-semibold"
+                                     style={{ color: colors.text }}>See what's inside</div>
+                                <div className="text-body-sm font-inter font-normal"
+                                     style={{ color: colors.textSecondary }}>Fresh ingredients & traditional recipes</div>
+                              </div>
                             </div>
-                            <div className="text-left">
-                              <div className="font-semibold text-foreground">See what's inside</div>
-                              <div className="text-sm text-muted">Fresh ingredients & traditional recipes</div>
-                            </div>
-                          </div>
                           <motion.div
-                            animate={{ rotate: showDetails ? 180 : 0 }}
+                            animate={{ rotate: uiState.showDetails ? 180 : 0 }}
                             transition={{ duration: 0.3 }}
                           >
                             <svg className="w-5 h-5 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -986,7 +1240,7 @@ export default function ProductDetailModal({
 
                       {/* COLLAPSIBLE INGREDIENT DETAILS */}
                       <AnimatePresence>
-                        {showDetails && (
+                        {uiState.showDetails && (
                           <motion.div
                             initial={{ height: 0, opacity: 0 }}
                             animate={{ height: "auto", opacity: 1 }}
@@ -994,19 +1248,30 @@ export default function ProductDetailModal({
                             transition={{ duration: 0.4, ease: "easeInOut" }}
                             className="mt-4 overflow-hidden"
                           >
-                            <div className="bg-gradient-to-b from-surface/40 to-surface/20 rounded-xl p-6 border border-white/10">
+                            <div className="glass rounded-xl md:rounded-2xl p-4 md:p-6 lg:p-8 border"
+                                 style={{ 
+                                   background:
+                                     theme === 'dark'
+                                       ? 'linear-gradient(to bottom right, rgba(18,24,33,0.9), rgba(11,15,20,0.9))'
+                                       : 'linear-gradient(to bottom right, rgba(255,255,255,0.9), rgba(246,247,251,0.9))',
+                                   backdropFilter: 'blur(16px)',
+                                   borderColor: theme === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)'
+                                 }}>
                               {/* DESCRIPTION */}
                               {product.description && (
                                 <div className="mb-6">
-                                  <h4 className="font-semibold text-foreground mb-2">About this combo</h4>
-                                  <p className="text-sm text-muted leading-relaxed">{product.description}</p>
+                                  <h4 className="font-inter font-semibold mb-2"
+                                      style={{ color: colors.text }}>About this combo</h4>
+                                  <p className="text-body-sm font-inter font-normal leading-relaxed"
+                                     style={{ color: colors.textSecondary }}>{product.description}</p>
                                 </div>
                               )}
 
                               {/* INGREDIENT BREAKDOWN */}
                               {groupedIngredients.length > 0 ? (
                                 <div>
-                                  <h4 className="font-semibold text-foreground mb-4">Made with fresh ingredients</h4>
+                                  <h4 className="font-inter font-semibold mb-4"
+                                      style={{ color: colors.text }}>Made with fresh ingredients</h4>
 
                                   {isAuthenticated ? (
                                     // FULL INGREDIENT TRANSPARENCY - AUTHENTICATED USERS
@@ -1014,21 +1279,29 @@ export default function ProductDetailModal({
                                       {groupedIngredients.map((group, index) => (
                                         <motion.div
                                           key={index}
-                                          className="bg-white/50 rounded-lg p-4 border border-white/20"
-                                          initial={{ opacity: 0, y: 10 }}
-                                          animate={{ opacity: 1, y: 0 }}
-                                          transition={{ delay: index * 0.1 }}
-                                        >
-                                          <div className="flex items-center justify-between mb-3">
-                                            <div>
-                                              <div className="font-semibold text-accent">{group.title}</div>
-                                              <div className="text-sm text-muted">{group.subtitle}</div>
-                                            </div>
-                                            <motion.button
-                                              onClick={() => setShowingWhy(showingWhy === index ? null : index)}
-                                              className="w-8 h-8 bg-accent/10 hover:bg-accent/20 rounded-full flex items-center justify-center text-accent transition-colors"
-                                              whileHover={{ scale: 1.1 }}
-                                              whileTap={{ scale: 0.9 }}
+                                            className="rounded-lg md:rounded-xl lg:rounded-2xl p-4 md:p-5 lg:p-6 min-h-[100px] md:min-h-[120px]"
+                                            style={{
+                                              background:
+                                                theme === 'dark'
+                                                  ? 'linear-gradient(to bottom right, rgba(18,24,33,0.95), rgba(11,15,20,0.95))'
+                                                  : 'linear-gradient(to bottom right, rgba(255,255,255,0.9), rgba(246,247,251,0.9))',
+                                              borderColor: colors.border
+                                            }}
+                                            initial={{ opacity: 0, y: 10 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            transition={{ delay: index * 0.1 }}
+                                          >
+                                            <div className="flex items-center justify-between mb-3">
+                                              <div>
+                                                <div className="font-inter font-semibold"
+                                                     style={{ color: '#d97706' }}>{group.title}</div>
+                                                <div className="text-body-sm font-inter font-normal"
+                                                     style={{ color: theme === 'dark' ? '#9AA4B2' : '#6B7280' }}>{group.subtitle}</div>
+                                              </div>
+                                              <motion.button
+                                                onClick={() => setUiState(prev => ({ ...prev, showingWhy: prev.showingWhy === index ? null : index }))}
+                                                className="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+                                                style={{ backgroundColor: 'rgba(217, 119, 6, 0.1)', color: '#d97706' }}
                                             >
                                               ⓘ
                                             </motion.button>
@@ -1036,34 +1309,67 @@ export default function ProductDetailModal({
 
                                           {/* WHY EXPLANATION */}
                                           <AnimatePresence>
-                                            {showingWhy === index && (
+                                            {uiState.showingWhy === index && (
                                               <motion.div
                                                 initial={{ height: 0, opacity: 0 }}
                                                 animate={{ height: "auto", opacity: 1 }}
                                                 exit={{ height: 0, opacity: 0 }}
-                                                className="mb-3 p-3 bg-accent/10 border border-accent/20 rounded-md"
+                                                className="mb-3 p-3 rounded-md"
+                                                style={{ backgroundColor: 'rgba(217, 119, 6, 0.05)', borderColor: 'rgba(217, 119, 6, 0.1)' }}
                                               >
-                                                <p className="text-sm text-accent font-medium">
-                                                  {getIngredientWhy(group.title)}
+                                                <p className="text-sm font-inter font-medium"
+                                                   style={{ color: '#d97706' }}>
+                                                  {getIngredientWhy(group)}
                                                 </p>
                                               </motion.div>
                                             )}
                                           </AnimatePresence>
 
                                           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                                            {group.ingredients.map((ingredient, ingIndex) => (
+                                            {(uiState.showAllIngredients ? group.ingredients : group.ingredients.slice(0, 3)).map((ingredient, ingIndex) => (
                                               <motion.div
                                                 key={ingIndex}
-                                                className="flex items-center gap-2 text-sm bg-white/30 rounded-lg p-2"
+                                                className="flex items-center gap-2 text-sm rounded-lg p-1.5"
+                                                style={{
+                                                  backgroundColor:
+                                                    theme === 'dark'
+                                                      ? 'rgba(255,255,255,0.08)'
+                                                      : 'rgba(0,0,0,0.04)'
+                                                }}
                                                 initial={{ opacity: 0, scale: 0.9 }}
                                                 animate={{ opacity: 1, scale: 1 }}
                                                 transition={{ delay: (index * 0.1) + (ingIndex * 0.05) }}
                                               >
-                                                <span className="text-base">{ingredient.icon}</span>
-                                                <span className="text-muted">{ingredient.name}</span>
+                                                {(() => {
+                                                  const IconComponent = ingredient.icon;
+                                                  return <IconComponent className="w-4 h-4" style={{ color: theme === 'dark' ? '#FDBA74' : '#d97706' }} />;
+                                                })()}
+                                                <span className="font-inter font-normal"
+                                                      style={{
+                                                        color: theme === 'dark' ? '#E5E7EB' : '#374151'
+                                                      }}>{ingredient.name}</span>
                                               </motion.div>
                                             ))}
                                           </div>
+
+                                          {/* SHOW MORE INGREDIENTS BUTTON */}
+                                          {group.ingredients.length > 3 && (
+                                            <motion.button
+                                              onClick={() => setUiState(prev => ({ ...prev, showAllIngredients: !prev.showAllIngredients }))}
+                                              className="w-full mt-3 py-2 px-3 text-foreground text-body-sm font-medium rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
+                                              style={{ backgroundColor: 'rgba(107, 114, 128, 0.1)', borderColor: 'rgba(107, 114, 128, 0.2)' }}
+                                              whileHover={{ scale: 1.02 }}
+                                              whileTap={{ scale: 0.98 }}
+                                            >
+                                              <motion.span
+                                                animate={{ rotate: uiState.showAllIngredients ? 180 : 0 }}
+                                                transition={{ duration: 0.2 }}
+                                              >
+                                                ▼
+                                              </motion.span>
+                                              {uiState.showAllIngredients ? 'Show fewer ingredients' : `+${group.ingredients.length - 3} more ingredients`}
+                                            </motion.button>
+                                          )}
                                         </motion.div>
                                       ))}
                                     </div>
@@ -1072,16 +1378,24 @@ export default function ProductDetailModal({
                                     <div className="text-center space-y-4 py-6">
                                       <div className="text-4xl mb-4">🔍</div>
                                       <div className="space-y-2">
-                                        <h4 className="font-semibold text-foreground">
+                                        <h4 className="font-inter font-semibold"
+                                            style={{ color: colors.text }}>
                                           Unlock ingredient transparency
                                         </h4>
-                                        <p className="text-sm text-muted">
+                                        <p className="text-sm font-inter font-normal"
+                                           style={{ color: colors.textSecondary }}>
                                           See exactly what's in your breakfast - from farm to plate
                                         </p>
                                       </div>
                                       <motion.button
                                         onClick={onRequireAuth}
-                                        className="w-full py-3 px-6 rounded-xl text-sm font-semibold bg-accent text-black hover:bg-accent/90 transition-all duration-200 shadow-lg"
+                                        className="w-full py-3 px-6 rounded-xl text-sm font-semibold text-accent-foreground hover:bg-opacity-90 transition-all duration-200"
+                                        style={{ 
+                                          backgroundColor: '#d97706',
+                                          boxShadow: theme === 'dark' 
+                                            ? '0 12px 24px rgba(0,0,0,0.4)' 
+                                            : '0 10px 30px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)'
+                                        }}
                                         whileHover={{ scale: 1.02 }}
                                         whileTap={{ scale: 0.98 }}
                                       >
@@ -1095,10 +1409,12 @@ export default function ProductDetailModal({
                                 <div className="text-center space-y-4 py-6">
                                   <div className="text-4xl mb-4">👨‍🍳</div>
                                   <div className="space-y-2">
-                                    <h4 className="font-semibold text-foreground">
+                                    <h4 className="font-inter font-semibold"
+                                        style={{ color: colors.text }}>
                                       Traditional South Indian Recipe
                                     </h4>
-                                    <p className="text-sm text-muted">
+                                    <p className="text-sm font-inter font-normal"
+                                       style={{ color: colors.textSecondary }}>
                                       Each item is carefully prepared using time-honored techniques and the finest fresh ingredients from local markets.
                                     </p>
                                   </div>
@@ -1106,17 +1422,21 @@ export default function ProductDetailModal({
                               )}
 
                               {/* ASSURANCES */}
-                              <div className="flex flex-wrap gap-3 mt-6 pt-4 border-t border-white/10">
-                                <div className="flex items-center gap-2 text-xs text-muted bg-white/20 rounded-full px-3 py-1">
-                                  <span className="text-green-500">✓</span>
+                              <div className="flex flex-wrap gap-3 mt-6 pt-4"
+                                   style={{ borderTopColor: 'rgba(255,255,255,0.08)' }}>
+                                <div className="flex items-center gap-2 text-xs rounded-full px-3 py-1"
+                                     style={{ color: '#d97706', backgroundColor: 'rgba(217, 119, 6, 0.1)' }}>
+                                  <span style={{ color: '#d97706' }}>✓</span>
                                   <span>Fresh today</span>
                                 </div>
-                                <div className="flex items-center gap-2 text-xs text-muted bg-white/20 rounded-full px-3 py-1">
-                                  <span className="text-green-500">✓</span>
+                                <div className="flex items-center gap-2 text-xs rounded-full px-3 py-1"
+                                     style={{ color: '#d97706', backgroundColor: 'rgba(217, 119, 6, 0.1)' }}>
+                                  <span style={{ color: '#d97706' }}>✓</span>
                                   <span>Exact quantity</span>
                                 </div>
-                                <div className="flex items-center gap-2 text-xs text-muted bg-white/20 rounded-full px-3 py-1">
-                                  <span className="text-green-500">✓</span>
+                                <div className="flex items-center gap-2 text-xs rounded-full px-3 py-1"
+                                     style={{ color: '#d97706', backgroundColor: 'rgba(217, 119, 6, 0.1)' }}>
+                                  <span style={{ color: '#d97706' }}>✓</span>
                                   <span>No substitutions</span>
                                 </div>
                               </div>
@@ -1134,20 +1454,30 @@ export default function ProductDetailModal({
                       transition={{ delay: 1.1 }}
                     >
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3 bg-surface/60 rounded-xl p-2 border border-white/10">
+                        <div className="flex items-center gap-3 rounded-xl md:rounded-2xl p-2 md:p-3 min-h-[60px] md:min-h-[70px] hover:translate-y-[-2px] hover:transition-all hover:duration-250 hover:ease-out active:scale-[0.98] transition-all duration-200"
+                             style={{ 
+                               background: theme === 'dark' ? 'linear-gradient(to right, #161E2B, #121821)' : 'linear-gradient(to right, #F6F7FB, #FFFFFF)', 
+                               borderColor: colors.border,
+                               boxShadow: theme === 'dark' 
+                                 ? '0 12px 24px rgba(0,0,0,0.4)' 
+                                 : '0 10px 30px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)'
+                             }}>
                           <motion.button
                             onClick={() => setQty((q) => Math.max(1, q - 1))}
-                            className="w-10 h-10 rounded-lg hover:bg-white/10 flex items-center justify-center text-lg font-semibold transition-colors"
-                            whileHover={{ scale: 1.05 }}
+                            className="w-10 h-10 md:w-12 md:h-12 rounded-lg md:rounded-xl flex items-center justify-center text-lg font-semibold transition-colors"
+                            style={{ color: theme === 'dark' ? '#F1F5F9' : '#0F172A' }}
+                            whileHover={{ scale: 1.05, backgroundColor: theme === 'dark' ? 'rgba(217, 119, 6, 0.2)' : 'rgba(217, 119, 6, 0.1)' }}
                             whileTap={{ scale: 0.95 }}
                           >
                             −
                           </motion.button>
-                          <span className="w-12 text-center font-bold text-lg">{qty}</span>
+                          <span className="w-12 md:w-16 text-center font-inter font-bold text-lg md:text-xl"
+                                style={{ color: theme === 'dark' ? '#F1F5F9' : '#0F172A' }}>{qty}</span>
                           <motion.button
                             onClick={() => setQty((q) => q + 1)}
-                            className="w-10 h-10 rounded-lg hover:bg-white/10 flex items-center justify-center text-lg font-semibold transition-colors"
-                            whileHover={{ scale: 1.05 }}
+                            className="w-10 h-10 md:w-12 md:h-12 rounded-lg md:rounded-xl flex items-center justify-center text-lg font-semibold transition-colors"
+                            style={{ color: theme === 'dark' ? '#F1F5F9' : '#0F172A' }}
+                            whileHover={{ scale: 1.05, backgroundColor: theme === 'dark' ? 'rgba(217, 119, 6, 0.2)' : 'rgba(217, 119, 6, 0.1)' }}
                             whileTap={{ scale: 0.95 }}
                           >
                             +
@@ -1155,9 +1485,18 @@ export default function ProductDetailModal({
                         </div>
 
                         {total > 0 && (
-                          <div className="bg-accent/10 border border-accent/20 rounded-xl px-4 py-2">
-                            <div className="text-sm text-muted">Cart total</div>
-                            <div className="font-bold text-accent">₹{total}</div>
+                          <div className="rounded-xl md:rounded-2xl px-4 md:px-6 py-3 md:py-4 min-h-[60px] md:min-h-[70px] flex flex-col justify-center hover:translate-y-[-2px] hover:transition-all hover:duration-250 hover:ease-out active:scale-[0.98] transition-all duration-200"
+                               style={{ 
+                                 backgroundColor: theme === 'dark' ? 'rgba(217, 119, 6, 0.2)' : 'rgba(217, 119, 6, 0.1)', 
+                                 borderColor: theme === 'dark' ? 'rgba(217, 119, 6, 0.3)' : 'rgba(217, 119, 6, 0.2)',
+                                 boxShadow: theme === 'dark' 
+                                   ? '0 12px 24px rgba(0,0,0,0.4)' 
+                                   : '0 10px 30px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)'
+                               }}>
+                            <div className="text-sm font-inter font-normal"
+                                 style={{ color: colors.textSecondary }}>Cart total</div>
+                            <div className="font-inter font-bold text-lg md:text-xl"
+                                 style={{ color: colors.accent }}>₹{total}</div>
                           </div>
                         )}
                       </div>
@@ -1166,21 +1505,26 @@ export default function ProductDetailModal({
 
                   {/* ================= STICKY BOTTOM CTA ================= */}
                   <motion.div
-                    className="flex-shrink-0 sticky bottom-0 bg-gradient-to-t from-white via-white/95 to-white/90 backdrop-blur-md border-t border-white/20 p-6"
+                    className="flex-shrink-0 sticky bottom-0 p-4 md:p-6 lg:p-8"
+                    style={{ 
+                      backgroundColor: theme === 'dark' ? 'rgba(11, 15, 20, 0.98)' : 'rgba(251, 250, 247, 0.98)',
+                      boxShadow: '0 -8px 30px rgba(0,0,0,0.15)',
+                      borderTop: `1px solid ${colors.border}`
+                    }}
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 1.2 }}
                   >
                     <motion.button
                       onClick={handleAdd}
-                      className="w-full bg-gradient-to-r from-accent to-accent/90 hover:from-accent/90 hover:to-accent text-black font-bold py-4 px-6 rounded-xl text-lg shadow-lg transition-all duration-300"
+                      className="btn btn-primary w-full font-bold text-section-sm md:text-section"
                       whileHover={{ scale: 1.02, y: -1 }}
                       whileTap={{ scale: 0.98 }}
                     >
                       <div className="flex items-center justify-center gap-2">
-                        <span>Add to Cart</span>
+                        <span className="font-inter font-semibold">Add to Cart</span>
                         <span className="text-xl">•</span>
-                        <span>₹{price * qty}</span>
+                        <span className="font-inter font-bold">₹{totalPrice}</span>
                       </div>
                     </motion.button>
                   </motion.div>
@@ -1191,10 +1535,117 @@ export default function ProductDetailModal({
       </motion.div>
 
       {/* ================= SNACK PICKER MODAL ================= */}
-      <SnackPickerModal
-        open={showSnackPicker}
-        onClose={() => setShowSnackPicker(false)}
-      />
-    </AnimatePresence>
+      <AnimatePresence>
+        {showSnackPicker && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-x-0 top-16 bottom-0 z-50 glass flex items-end sm:items-center justify-center"
+            style={{ backgroundColor: theme === 'dark' ? 'rgba(11, 15, 20, 0.6)' : 'rgba(246, 247, 251, 0.8)' }}
+            onClick={() => setShowSnackPicker(false)}
+          >
+            <motion.div
+              onClick={(e) => e.stopPropagation()}
+              className="
+                w-full sm:max-w-3xl
+                rounded-t-2xl md:rounded-t-3xl sm:rounded-2xl
+                overflow-hidden flex flex-col
+              "
+              style={{ backgroundColor: colors.card }}
+            >
+            {/* ================= HEADER ================= */}
+            <div className="flex items-center justify-between p-4"
+                 style={{ borderBottomColor: 'rgba(0,0,0,0.06)' }}>
+              <h3 className="text-lg font-inter font-semibold"
+                  style={{ color: '#111827' }}>
+                Add snacks
+              </h3>
+              <button
+                onClick={() => setShowSnackPicker(false)}
+                className="hover:text-text"
+                style={{ color: colors.textSecondary }}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* ================= CONTENT ================= */}
+            <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-4 overflow-y-auto">
+              {snacks.length === 0 ? (
+                <div className="col-span-full text-center text-muted text-sm">
+                  Loading snacks...
+                </div>
+              ) : (
+                snacks.map((snack) => {
+                  const image = resolveMediaUrl(snack.image);
+                  const price = Number(snack.selling_price || 0);
+
+                  return (
+                    <div
+                      key={snack.id}
+                      className="
+                        relative rounded-xl
+                        overflow-hidden flex flex-col
+                      "
+                      style={{ 
+                        backgroundColor: colors.card, 
+                        borderColor: colors.border,
+                        boxShadow: theme === 'dark' 
+                          ? '0 12px 24px rgba(0,0,0,0.4)' 
+                          : '0 10px 30px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04)'
+                      }}
+                    >
+                      {/* IMAGE */}
+                      <div className="h-28 flex items-center justify-center bg-card/5">
+                        {image && (
+                          <img
+                            src={image}
+                            alt={snack.name}
+                            className="max-h-full p-2 object-contain"
+                          />
+                        )}
+                      </div>
+
+                      {/* INFO */}
+                      <div className="p-3 flex flex-col justify-between">
+                        <div>
+                          <div className="text-sm font-inter font-semibold"
+                               style={{ color: '#111827' }}>
+                            {snack.name}
+                          </div>
+                          <div className="text-xs font-inter font-normal"
+                               style={{ color: theme === 'dark' ? '#9AA4B2' : '#6B7280' }}>
+                            ₹{price}
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={() => addSnack(snack)}
+                          disabled={!snack.in_stock}
+                          className="mt-2 w-full text-sm"
+                          style={{ backgroundColor: snack.in_stock ? '#d97706' : 'rgba(0,0,0,0.1)', color: snack.in_stock ? '#FFFFFF' : (theme === 'dark' ? '#9AA4B2' : '#6B7280') }}
+                        >
+                          {snack.in_stock ? "Add" : "Out of stock"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* ================= FOOTER ================= */}
+            <div className="p-3 text-xs font-inter font-normal text-center"
+                 style={{ borderTopColor: 'rgba(0,0,0,0.06)', color: theme === 'dark' ? '#9AA4B2' : '#6B7280' }}>
+              Snacks are optional add-ons · Do not affect combo contents
+            </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

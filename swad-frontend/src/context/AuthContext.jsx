@@ -1,7 +1,10 @@
-import { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
-import { api, setJWTTokenGetter } from "../api";
+import React, { createContext, useState, useContext, useEffect } from 'react';
+import api from '../api';
+import { useTheme } from './ThemeContext';
 
-const AuthContext = createContext(null);
+const AuthContext = createContext();
+
+export { AuthContext };
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -11,273 +14,379 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(false);
 
   const [isGuest, setIsGuest] = useState(false);
-  const [postLoginRedirect, setPostLoginRedirect] = useState(
-    sessionStorage.getItem("postLoginRedirect")
-  );
+  const [postLoginRedirect, setPostLoginRedirect] = useState(null);
+  const [authOnboarding, setAuthOnboarding] = useState({
+    open: false,
+    requirePhone: false,
+    requireAddress: false,
+    source: null,
+  });
 
-  // JWT token getter
-  const getJWTToken = useCallback(() => {
-    return localStorage.getItem('access_token');
-  }, []);
+  const { setTheme } = useTheme();
 
-  // Set JWT token getter for API
-  useEffect(() => {
-    setJWTTokenGetter(getJWTToken);
-  }, [getJWTToken]);
-
-  /* ======================================================
-     SESSION RESTORE
-  ====================================================== */
-
-  const restoreSession = useCallback(async () => {
+  // Fetch user profile data including theme
+  const fetchUserProfile = async () => {
     try {
-      setError(null);
-      
-      // Only try to restore session if we have a JWT token
-      const token = localStorage.getItem('access_token');
-      if (!token) {
-        setChecking(false);
-        return;
-      }
-      
-      const res = await api.get("/auth/me/");
-      setUser(res);
-      setIsAuthenticated(true);
-    } catch (err) {
-      // Clear invalid tokens
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      
-      setUser(null);
-      setIsAuthenticated(false);
-      // Only set error for network issues, not for unauthenticated state
-      if (err.message && !err.message.includes('401') && !err.message.includes('403')) {
-        setError(err.message);
-      }
-    } finally {
-      setChecking(false);
+      const response = await api.get('/customers/user/');
+      return response?.data || response;
+    } catch (error) {
+      console.warn('Failed to fetch user profile:', error);
+      return null;
     }
-  }, []);
+  };
 
+  const fetchCustomerProfile = async () => {
+    try {
+      const response = await api.get('/customers/me/');
+      const data = response?.data || response;
+      if (data) {
+        localStorage.setItem('user_data', JSON.stringify(data));
+        setUser(data);
+      }
+      return data;
+    } catch (error) {
+      console.warn('Failed to fetch customer profile:', error);
+      return null;
+    }
+  };
+
+  const clearAuthOnboarding = () => {
+    setAuthOnboarding({
+      open: false,
+      requirePhone: false,
+      requireAddress: false,
+      source: null,
+    });
+  };
+
+  // Set post-login redirect URL
+  const setPostLoginRedirectUrl = (url) => {
+    setPostLoginRedirect(url);
+  };
+
+  // Initialize auth state from localStorage
   useEffect(() => {
-    restoreSession();
-  }, [restoreSession]);
+    const accessToken = localStorage.getItem('access_token');
+    const refreshToken = localStorage.getItem('refresh_token');
+    const userData = localStorage.getItem('user_data');
 
-  /* ======================================================
-     HELPERS
-  ====================================================== */
-
-  const mergeGuestToUser = useCallback(() => {
-    if (isGuest) {
-      setIsGuest(false);
+    if (accessToken && userData) {
+      try {
+        const parsedUserData = JSON.parse(userData);
+        setUser(parsedUserData);
+        setIsAuthenticated(true);
+      } catch (e) {
+        // Invalid user data, clear tokens
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('user_data');
+      }
     }
-  }, [isGuest]);
 
-  const clearError = useCallback(() => {
-    setError(null);
+    setChecking(false);
   }, []);
 
-  /* ======================================================
-     AUTH ACTIONS
-  ====================================================== */
+  // Sync theme after user loads
+  useEffect(() => {
+    if (user?.theme) {
+      setTheme(user.theme);
+    }
+  }, [user, setTheme]);
 
-  const sendOTP = useCallback(async (phone) => {
+  // Send OTP to phone number
+  const sendOTP = async (phone) => {
     setLoading(true);
     setError(null);
+
     try {
-      return await api.post("/auth/send-otp/", { phone });
-    } catch (err) {
-      setError(err.message);
-      throw err;
+      const response = await api.post('/auth/send-otp/', { phone });
+      return response?.data || response;
+    } catch (error) {
+      setError(error.message || 'Failed to send OTP');
+      throw error;
     } finally {
       setLoading(false);
     }
-  }, []);
+  };
 
-  const login = useCallback(async (phone, otp) => {
+  // Verify OTP and login
+  const login = async (phone, otp, rememberMe = false) => {
     setLoading(true);
     setError(null);
+
     try {
-      const res = await api.post("/auth/verify-otp/", {
+      const response = await api.post('/auth/verify-otp/', {
         phone,
         code: otp,
+        remember_me: rememberMe
       });
+      const responseData = response?.data || response;
 
-      setUser(res.customer);
-      setIsAuthenticated(true);
-      await mergeGuestToUser();
+      if (responseData.success) {
+        // Store tokens
+        localStorage.setItem('access_token', responseData.access);
+        localStorage.setItem('refresh_token', responseData.refresh);
 
-      // Handle post-login redirect
-      const redirectUrl = postLoginRedirect || sessionStorage.getItem('postLoginRedirect');
-      if (redirectUrl) {
-        sessionStorage.removeItem('postLoginRedirect');
-        setPostLoginRedirect(null);
-        window.location.href = redirectUrl;
+        // Store customer data initially
+        localStorage.setItem('user_data', JSON.stringify(responseData.customer));
+        setUser(responseData.customer);
+        setIsAuthenticated(true);
+
+        // Fetch and store user profile data (including theme)
+        const userProfile = await fetchUserProfile();
+        if (userProfile) {
+          const updatedUserData = { ...response.customer, theme: userProfile.theme };
+          localStorage.setItem('user_data', JSON.stringify(updatedUserData));
+          setUser(updatedUserData);
+        }
+
+        return responseData;
+      } else {
+        throw new Error(responseData.error || 'Login failed');
       }
-
-      return {
-        customer: res.customer,
-        isNew: res.is_new_customer,
-        is_new_customer: res.is_new_customer,
-      };
-    } catch (err) {
-      setError(err.message);
-      throw err;
+    } catch (error) {
+      setError(error.message || 'Login failed');
+      throw error;
     } finally {
       setLoading(false);
     }
-  }, [postLoginRedirect, mergeGuestToUser]);
+  };
 
-  const completeProfile = useCallback(async (phone, name, email) => {
+  // Complete user profile
+  const completeProfile = async (name, email) => {
     setLoading(true);
     setError(null);
+
     try {
-      const res = await api.post("/auth/complete-profile/", {
-        phone,
+      const response = await api.post('/auth/complete-profile/', {
         name,
-        email,
+        email
       });
+      const responseData = response?.data || response;
 
-      setUser(res.customer);
-      setIsAuthenticated(true);
-      await mergeGuestToUser();
+      if (responseData.success) {
+        // Update stored user data
+        const updatedUser = { ...user, ...responseData.customer };
+        localStorage.setItem('user_data', JSON.stringify(updatedUser));
+        setUser(updatedUser);
 
-      // Handle post-login redirect
-      const redirectUrl = postLoginRedirect || sessionStorage.getItem('postLoginRedirect');
-      if (redirectUrl) {
-        sessionStorage.removeItem('postLoginRedirect');
-        setPostLoginRedirect(null);
-        window.location.href = redirectUrl;
+        return responseData;
+      } else {
+        throw new Error(responseData.error || 'Profile update failed');
       }
-
-      return res;
-    } catch (err) {
-      setError(err.message);
-      throw err;
+    } catch (error) {
+      setError(error.message || 'Profile update failed');
+      throw error;
     } finally {
       setLoading(false);
     }
-  }, [postLoginRedirect, mergeGuestToUser]);
+  };
 
-  const firebaseLogin = useCallback(async (idToken, rememberMe = false) => {
+  // Firebase login
+  const firebaseLogin = async (idToken, rememberMe = false) => {
     setLoading(true);
     setError(null);
+
     try {
-      const res = await api.post("/auth/jwt/firebase/", { id_token: idToken, remember_me: rememberMe });
+      console.log('Sending Firebase ID token to backend...');
+      const response = await api.post('/auth/jwt/firebase/', {
+        id_token: idToken,
+        remember_me: rememberMe
+      });
+
+      console.log('Firebase login response:', response);
+
+      // Handle the response - check if it's in the expected format
+      const responseData = response.data || response;
       
-      // Store JWT tokens
-      if (res.access && res.refresh) {
-        localStorage.setItem('access_token', res.access);
-        localStorage.setItem('refresh_token', res.refresh);
+      if (!responseData) {
+        throw new Error('No response data received from server');
       }
-      
-      setUser(res.customer);
+
+      // Check if there was an error in the response
+      if (responseData.error) {
+        throw new Error(responseData.error);
+      }
+
+      // Validate that we have the required tokens
+      if (!responseData.access || !responseData.refresh) {
+        console.error('Missing tokens in response:', {
+          hasAccess: !!responseData.access,
+          hasRefresh: !!responseData.refresh,
+          responseData
+        });
+        throw new Error('Invalid response format: Missing access or refresh token');
+      }
+
+      // Store tokens
+      localStorage.setItem('access_token', responseData.access);
+      localStorage.setItem('refresh_token', responseData.refresh);
+
+      // Store user data initially
+      const initialUserData = responseData.user || responseData.customer;
+      if (!initialUserData) {
+        console.warn('No user/customer data in response');
+      }
+      localStorage.setItem('user_data', JSON.stringify(initialUserData || {}));
+      setUser(initialUserData || {});
       setIsAuthenticated(true);
-      await mergeGuestToUser();
 
-      // Handle post-login redirect
-      const redirectUrl = postLoginRedirect || sessionStorage.getItem('postLoginRedirect');
-      if (redirectUrl) {
-        sessionStorage.removeItem('postLoginRedirect');
-        setPostLoginRedirect(null);
-        window.location.href = redirectUrl;
+      const isNewCustomer = responseData.is_new_customer || responseData.isNew;
+      const customer = responseData.customer || {};
+      const needsPhone = !customer.phone;
+      const needsAddress = customer.has_address === false;
+      if (isNewCustomer || needsPhone || needsAddress) {
+        setAuthOnboarding({
+          open: true,
+          requirePhone: true,
+          requireAddress: true,
+          source: 'google',
+        });
       }
 
-      return res;
-    } catch (err) {
-      setError(err.message);
-      throw err;
+      // Fetch and store user profile data (including theme)
+      try {
+        const userProfile = await fetchUserProfile();
+        if (userProfile) {
+          const updatedUserData = { ...initialUserData, theme: userProfile.theme };
+          localStorage.setItem('user_data', JSON.stringify(updatedUserData));
+          setUser(updatedUserData);
+        }
+      } catch (profileError) {
+        console.warn('Failed to fetch user profile:', profileError);
+        // Continue anyway, we have the basic user data
+      }
+
+      return responseData;
+    } catch (error) {
+      const errorMessage = error.response?.data?.error || error.message || 'Firebase login failed';
+      console.error('Firebase login error:', {
+        message: errorMessage,
+        response: error.response?.data,
+        fullError: error
+      });
+      setError(errorMessage);
+      throw error;
     } finally {
       setLoading(false);
     }
-  }, [postLoginRedirect, mergeGuestToUser]);
+  };
 
-  const logoutUser = useCallback(async () => {
+  // Staff login (username/password) - Mock implementation
+  const staffLogin = async (username, password) => {
     setLoading(true);
+    setError(null);
+
     try {
-      await api.post("/auth/logout/");
-    } catch (err) {
-      // Logout should succeed even if the API call fails
-      console.warn('Logout API call failed:', err);
+      // Mock staff authentication - in production, this would call the backend
+      const mockStaff = [
+        { username: 'admin', password: 'admin123', role: 'admin', name: 'Administrator' },
+        { username: 'cashier', password: 'cashier123', role: 'cashier', name: 'Cashier User' },
+        { username: 'manager', password: 'manager123', role: 'manager', name: 'Manager User' }
+      ];
+
+      const staff = mockStaff.find(s => s.username === username && s.password === password);
+
+      if (!staff) {
+        throw new Error('Invalid username or password');
+      }
+
+      // Create mock tokens and user data
+      const mockUser = {
+        id: staff.username,
+        username: staff.username,
+        name: staff.name,
+        role: staff.role,
+        is_staff: true
+      };
+
+      // Store mock data
+      localStorage.setItem('access_token', `mock_staff_token_${staff.username}`);
+      localStorage.setItem('refresh_token', `mock_staff_refresh_${staff.username}`);
+      localStorage.setItem('user_data', JSON.stringify(mockUser));
+
+      setUser(mockUser);
+      setIsAuthenticated(true);
+
+      return { user: mockUser, role: staff.role };
+    } catch (error) {
+      setError(error.message || 'Staff login failed');
+      throw error;
     } finally {
-      setUser(null);
-      setIsAuthenticated(false);
-      setIsGuest(false);
-      setError(null);
-      sessionStorage.removeItem("postLoginRedirect");
       setLoading(false);
     }
-  }, []);
+  };
 
-  /* ======================================================
-     GUEST + REDIRECT SUPPORT
-  ====================================================== */
+  // Signup (alias for login for new users)
+  const signup = login;
 
-  const enableGuestCheckout = useCallback(() => {
-    setIsGuest(true);
-  }, []);
+  // Logout
+  const logout = () => {
+    try {
+      api.post('/auth/logout/');
+    } catch (error) {
+      console.warn('Logout request failed:', error);
+    }
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('user_data');
 
-  const setPostLoginRedirectUrl = useCallback((url) => {
-    sessionStorage.setItem("postLoginRedirect", url);
-    setPostLoginRedirect(url);
-  }, []);
+    setUser(null);
+    setIsAuthenticated(false);
+    setError(null);
+    clearAuthOnboarding();
+  };
 
-  /* ======================================================
-     COMPUTED VALUES (MEMOIZED)
-  ====================================================== */
+  // Refresh authentication
+  const refreshAuth = async () => {
+    // This would typically refresh the JWT token
+    // For now, just check if we still have valid tokens
+    const accessToken = localStorage.getItem('access_token');
+    const userData = localStorage.getItem('user_data');
 
-  const contextValue = useMemo(() => ({
+    if (accessToken && userData) {
+      try {
+        setUser(JSON.parse(userData));
+        setIsAuthenticated(true);
+      } catch (e) {
+        logout();
+      }
+    } else {
+      logout();
+    }
+  };
+
+  const value = {
     user,
-    checking,
     isAuthenticated,
-    isGuest,
+    checking,
     error,
     loading,
-
-    isAdmin: Boolean(user?.is_staff || user?.is_superuser),
-    isStaff: Boolean(user?.is_staff),
-
-    sendOTP,
-    login,
-    completeProfile,
-    firebaseLogin,
-    logoutUser,
-
-    enableGuestCheckout,
-    setPostLoginRedirectUrl,
-    clearError,
-  }), [
-    user,
-    checking,
-    isAuthenticated,
     isGuest,
-    error,
-    loading,
     postLoginRedirect,
+    setPostLoginRedirect,
+    setPostLoginRedirectUrl,
+    authOnboarding,
+    clearAuthOnboarding,
+    refreshCustomer: fetchCustomerProfile,
     sendOTP,
     login,
+    logout,
+    logoutUser: logout,
+    signup,
     completeProfile,
     firebaseLogin,
-    logoutUser,
-    enableGuestCheckout,
-    setPostLoginRedirectUrl,
-    clearError,
-  ]);
-
-  /* ======================================================
-     PROVIDER
-  ====================================================== */
+    googleLogin: firebaseLogin,
+    staffLogin,
+    refreshAuth,
+  };
 
   return (
-    <AuthContext.Provider value={contextValue}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );
 }
-
-/* ======================================================
-   HOOK
-====================================================== */
 
 export function useAuth() {
   const ctx = useContext(AuthContext);

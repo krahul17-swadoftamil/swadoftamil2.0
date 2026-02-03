@@ -85,6 +85,7 @@ class PreparedItem(models.Model):
 
     name = models.CharField(max_length=120, unique=True)
     description = models.TextField(blank=True)
+    why_text = models.TextField(blank=True, null=True, help_text="Why this ingredient matters in the dish")
 
     # CUSTOMER-FACING UNITS ONLY
     unit = models.CharField(
@@ -142,6 +143,12 @@ class PreparedItem(models.Model):
         editable=False,
     )
 
+    # Add-on Configuration
+    is_addon_only = models.BooleanField(
+        default=False,
+        help_text="If true, can only be added as quantity-based add-on to combos"
+    )
+
     sell_only_in_combo = models.BooleanField(default=True, editable=False)
 
     main_image = models.ImageField(
@@ -149,6 +156,12 @@ class PreparedItem(models.Model):
         null=True,
         blank=True,
         validators=[validate_image_min_600],
+    )
+
+    # Add-on Configuration
+    is_addon_only = models.BooleanField(
+        default=False,
+        help_text="If true, can only be added as quantity-based add-on to combos"
     )
 
     is_active = models.BooleanField(default=True)
@@ -439,11 +452,90 @@ class Combo(models.Model):
     is_active = models.BooleanField(default=True)
     is_featured = models.BooleanField(default=False)
 
+    # AI Description System
+    ai_description = models.TextField(blank=True, null=True)
+    ai_tone = models.CharField(
+        max_length=50,
+        default="calm",
+        choices=[
+            ("calm", "Calm & Minimal"),
+            ("family", "Family Friendly"),
+            ("premium", "Premium & Elegant"),
+        ],
+    )
+
+    # NEW: Language and mood control
+    ai_language = models.CharField(
+        max_length=20,
+        default="en",
+        choices=[
+            ("en", "English"),
+            ("hinglish", "Hinglish"),
+            ("ta", "Tamil"),
+        ],
+    )
+
+    ai_mood = models.CharField(
+        max_length=30,
+        blank=True,
+        null=True,
+        choices=[
+            ("rainy", "Rainy Morning"),
+            ("fasting", "Fasting / Light Day"),
+            ("weekday", "Busy Weekday"),
+            ("weekend", "Relaxed Weekend"),
+        ],
+    )
+
+    # Snack Configuration
+    is_snack = models.BooleanField(
+        default=False,
+        help_text="If true, this is a snack and has minimum order value constraints"
+    )
+
+    min_order_value_for_snack = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default=Decimal("300.00"),
+        validators=[MinValueValidator(ZERO)],
+        help_text="Snacks can only be ordered if cart total is at least this amount"
+    )
+
     class Meta:
         ordering = ("name",)
 
     def __str__(self):
         return self.name
+
+    # --------
+    # VALIDATION & CONSTRAINTS
+    # --------
+    def can_order_snack(self, current_cart_total):
+        """
+        Check if snack can be ordered based on current cart total.
+        Only applies if this combo is marked as is_snack=True.
+        
+        Args:
+            current_cart_total: Current cart subtotal (float or Decimal)
+        
+        Returns:
+            Tuple: (can_order: bool, message: str)
+        
+        Example:
+            can_order, msg = combo.can_order_snack(250.00)
+            # (False, "Add ₹50.00 more to order snacks")
+        """
+        if not self.is_snack:
+            return True, "Not a snack, no minimum order constraint"
+        
+        cart_total = Decimal(str(current_cart_total))
+        min_required = self.min_order_value_for_snack
+        
+        if cart_total >= min_required:
+            return True, "Order value sufficient for snacks"
+        
+        remaining = min_required - cart_total
+        return False, f"Add ₹{remaining:.2f} more to order snacks (minimum ₹{min_required})"
 
     # -----------------------------
     # COST & PROFIT
@@ -873,3 +965,342 @@ class Subscription(models.Model):
             return today.weekday() in self.custom_days
 
         return False
+
+
+# ======================================================
+# NAVIGATION SYSTEM (MANDATORY ARCHITECTURE)
+# ======================================================
+
+class NavGroup(models.Model):
+    """
+    Navigation groups for organizing menu items.
+    Controls visual grouping and ordering.
+    """
+
+    name = models.CharField(max_length=100, unique=True)
+    display_name = models.CharField(max_length=100, help_text="User-friendly name")
+    description = models.TextField(blank=True)
+
+    # Visual styling
+    css_class = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="CSS class for styling (e.g., bg-surface/50)"
+    )
+
+    # Ordering
+    display_order = models.PositiveIntegerField(default=0)
+
+    # Enable/Disable
+    is_active = models.BooleanField(default=True)
+
+    # Visibility rules
+    requires_auth = models.BooleanField(default=False)
+    required_role = models.CharField(
+        max_length=50,
+        blank=True,
+        help_text="Required user role (e.g., admin, staff)"
+    )
+
+    # Time-based visibility
+    show_start_time = models.TimeField(null=True, blank=True)
+    show_end_time = models.TimeField(null=True, blank=True)
+    show_days = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Days to show: [0=Monday, 6=Sunday]"
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["display_order", "name"]
+        verbose_name = "Navigation Group"
+        verbose_name_plural = "Navigation Groups"
+
+    def __str__(self):
+        return self.display_name
+
+    def is_visible(self, user=None, current_time=None):
+        """Check if group should be visible based on rules."""
+        if not self.is_active:
+            return False
+
+        if self.requires_auth and (not user or not user.is_authenticated):
+            return False
+
+        if self.required_role and (not user or not hasattr(user, 'role') or user.role != self.required_role):
+            return False
+
+        if current_time and self.show_start_time and self.show_end_time:
+            current_minutes = current_time.hour * 60 + current_time.minute
+            start_minutes = self.show_start_time.hour * 60 + self.show_start_time.minute
+            end_minutes = self.show_end_time.hour * 60 + self.show_end_time.minute
+
+            if not (start_minutes <= current_minutes <= end_minutes):
+                return False
+
+        if self.show_days and current_time:
+            if current_time.weekday() not in self.show_days:
+                return False
+
+        return True
+
+
+class NavItem(models.Model):
+    """
+    Individual navigation items within groups.
+    """
+
+    group = models.ForeignKey(
+        NavGroup,
+        on_delete=models.CASCADE,
+        related_name="items"
+    )
+
+    name = models.CharField(max_length=100)
+    url = models.CharField(max_length=200, help_text="URL path or #anchor")
+    icon = models.CharField(max_length=50, blank=True, help_text="Emoji or icon")
+
+    # Ordering within group
+    display_order = models.PositiveIntegerField(default=0)
+
+    # Enable/Disable
+    is_active = models.BooleanField(default=True)
+
+    # Visibility rules (can override group rules)
+    requires_auth = models.BooleanField(default=None, null=True, blank=True)
+    required_role = models.CharField(max_length=50, blank=True)
+
+    # Device-specific visibility
+    show_on_desktop = models.BooleanField(default=True)
+    show_on_mobile = models.BooleanField(default=True)
+
+    # Time-based visibility
+    show_start_time = models.TimeField(null=True, blank=True)
+    show_end_time = models.TimeField(null=True, blank=True)
+    show_days = models.JSONField(default=list, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["group", "display_order", "name"]
+        verbose_name = "Navigation Item"
+        verbose_name_plural = "Navigation Items"
+
+    def __str__(self):
+        return f"{self.group.display_name} - {self.name}"
+
+    def is_visible(self, user=None, current_time=None, device='desktop'):
+        """Check if item should be visible."""
+        if not self.is_active or not self.group.is_active:
+            return False
+
+        # Device check
+        if device == 'mobile' and not self.show_on_mobile:
+            return False
+        if device == 'desktop' and not self.show_on_desktop:
+            return False
+
+        # Auth check (item can override group)
+        requires_auth = self.requires_auth if self.requires_auth is not None else self.group.requires_auth
+        if requires_auth and (not user or not user.is_authenticated):
+            return False
+
+        # Role check
+        required_role = self.required_role or self.group.required_role
+        if required_role and (not user or not hasattr(user, 'role') or user.role != required_role):
+            return False
+
+        # Time check (item can override group)
+        start_time = self.show_start_time or self.group.show_start_time
+        end_time = self.show_end_time or self.group.show_end_time
+        show_days = self.show_days or self.group.show_days
+
+        if current_time and start_time and end_time:
+            current_minutes = current_time.hour * 60 + current_time.minute
+            start_minutes = start_time.hour * 60 + start_time.minute
+            end_minutes = end_time.hour * 60 + end_time.minute
+
+            if not (start_minutes <= current_minutes <= end_minutes):
+                return False
+
+        if show_days and current_time:
+            if current_time.weekday() not in show_days:
+                return False
+
+        return True
+
+
+class Notification(models.Model):
+    """
+    User notifications system.
+    """
+
+    title = models.CharField(max_length=200)
+    message = models.TextField()
+    icon = models.CharField(max_length=50, blank=True)
+
+    # Target users
+    is_public = models.BooleanField(default=True, help_text="Show to all users")
+    target_users = models.ManyToManyField(
+        'accounts.Customer',
+        blank=True,
+        related_name="notifications"
+    )
+
+    # Enable/Disable
+    is_active = models.BooleanField(default=True)
+
+    # Visibility rules
+    requires_auth = models.BooleanField(default=False)
+    required_role = models.CharField(max_length=50, blank=True)
+
+    # Time-based visibility
+    show_start_date = models.DateTimeField(null=True, blank=True)
+    show_end_date = models.DateTimeField(null=True, blank=True)
+    show_days = models.JSONField(default=list, blank=True)
+
+    # Priority and ordering
+    priority = models.PositiveIntegerField(
+        default=0,
+        help_text="Higher = more important"
+    )
+    display_order = models.PositiveIntegerField(default=0)
+
+    # Interaction tracking
+    is_read = models.BooleanField(default=False)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-priority", "display_order", "-created_at"]
+        verbose_name = "Notification"
+        verbose_name_plural = "Notifications"
+
+    def __str__(self):
+        return self.title
+
+    def is_visible(self, user=None, current_time=None):
+        """Check if notification should be shown."""
+        if not self.is_active:
+            return False
+
+        if self.show_start_date and current_time and current_time < self.show_start_date:
+            return False
+
+        if self.show_end_date and current_time and current_time > self.show_end_date:
+            return False
+
+        if self.show_days and current_time:
+            if current_time.weekday() not in self.show_days:
+                return False
+
+        # Check if user is targeted (for targeted notifications)
+        if self.target_users.exists():
+            if user and user.is_authenticated:
+                # Check if the user's customer profile is targeted
+                user_customer = getattr(user, 'customer_profile', None)
+                if user_customer and user_customer not in self.target_users.all():
+                    return False  # Authenticated user is not targeted
+                elif not user_customer:
+                    return False  # User has no customer profile
+            # For unauthenticated users, allow targeted public notifications
+            # This allows order confirmations to be visible to guests who placed orders
+            elif not self.is_public:
+                return False  # Private targeted notifications require authentication
+
+        # Check authentication requirement for non-targeted notifications
+        if self.requires_auth and (not user or not user.is_authenticated):
+            return False
+
+        if self.required_role and (not user or not hasattr(user, 'role') or user.role != self.required_role):
+            return False
+
+        return True
+
+
+class BusinessStatus(models.Model):
+    """
+    Business operational status (open/closed, special hours, etc.)
+    """
+
+    STATUS_OPEN = "open"
+    STATUS_CLOSED = "closed"
+    STATUS_SPECIAL = "special"
+
+    STATUS_CHOICES = [
+        (STATUS_OPEN, "Open"),
+        (STATUS_CLOSED, "Closed"),
+        (STATUS_SPECIAL, "Special Hours"),
+    ]
+
+    name = models.CharField(max_length=100)
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_OPEN
+    )
+
+    description = models.TextField(blank=True)
+    icon = models.CharField(max_length=50, blank=True)
+
+    # Time-based rules
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+    days_of_week = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="[0=Monday, 6=Sunday]"
+    )
+
+    # Special dates
+    special_date = models.DateField(null=True, blank=True)
+    is_recurring = models.BooleanField(default=False)
+
+    # Enable/Disable
+    is_active = models.BooleanField(default=True)
+
+    # Priority for conflict resolution
+    priority = models.PositiveIntegerField(default=0)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-priority", "-created_at"]
+        verbose_name = "Business Status"
+        verbose_name_plural = "Business Statuses"
+
+    def __str__(self):
+        return f"{self.name} ({self.get_status_display()})"
+
+    def is_applicable(self, current_time=None, current_date=None):
+        """Check if this status applies at the given time."""
+        if not self.is_active:
+            return False
+
+        if self.special_date and current_date:
+            if self.is_recurring:
+                # Check if it's the same day of year
+                return (current_date.month == self.special_date.month and
+                       current_date.day == self.special_date.day)
+            else:
+                return current_date == self.special_date
+
+        if self.days_of_week and current_time:
+            if current_time.weekday() not in self.days_of_week:
+                return False
+
+        if self.start_time and self.end_time and current_time:
+            current_minutes = current_time.hour * 60 + current_time.minute
+            start_minutes = self.start_time.hour * 60 + self.start_time.minute
+            end_minutes = self.end_time.hour * 60 + self.end_time.minute
+
+            return start_minutes <= current_minutes <= end_minutes
+
+        return True

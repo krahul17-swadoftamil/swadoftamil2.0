@@ -96,7 +96,7 @@ class SnackSerializer(serializers.ModelSerializer):
     def get_image_url(self, obj):
         """
         Returns:
-        - absolute image URL (string)
+        - relative image URL (string)
         - or None
 
         Never returns broken paths.
@@ -104,10 +104,9 @@ class SnackSerializer(serializers.ModelSerializer):
         if not obj.image:
             return None
 
-        request = self.context.get("request")
         url = obj.image.url
 
-        return request.build_absolute_uri(url) if request else url
+        return url
 
     def get_thumbnail_url(self, obj):
         """Return thumbnail URL (smaller version for lists/cards)"""
@@ -119,12 +118,11 @@ class SnackSerializer(serializers.ModelSerializer):
 
 
     def get_animated_image(self, obj):
-        """Return absolute animated image URL or None."""
+        """Return relative animated image URL or None."""
         if not getattr(obj, "animated_image", None):
             return None
-        request = self.context.get("request")
         url = obj.animated_image.url
-        return request.build_absolute_uri(url) if request else url
+        return url
 
     # --------------------------------------------------
     # PROFIT (FLOAT-SAFE FOR FRONTEND)
@@ -275,12 +273,12 @@ class SnackComboSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     # --------------------------------------------------
-    # IMAGE (ABSOLUTE URL OR NULL)
+    # IMAGE (RELATIVE URL OR NULL)
     # --------------------------------------------------
     def get_image_url(self, obj):
         """
         Returns:
-        - absolute image URL (string)
+        - relative image URL (string)
         - or None
 
         Never returns broken paths.
@@ -288,7 +286,6 @@ class SnackComboSerializer(serializers.ModelSerializer):
         if not obj.image:
             return None
 
-        request = self.context.get("request")
         url = obj.image.url
 
-        return request.build_absolute_uri(url) if request else url
+        return url

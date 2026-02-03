@@ -63,6 +63,12 @@ SEND_PLAINTEXT_OTP = os.getenv(
 
 
 # ======================================================
+# AUTHENTICATION
+# ======================================================
+AUTH_USER_MODEL = "accounts.User"
+
+
+# ======================================================
 # APPLICATION DEFINITION
 # ======================================================
 INSTALLED_APPS = [
@@ -100,6 +106,13 @@ INSTALLED_APPS = [
     "snacks.apps.SnacksConfig",
     "orders.apps.OrdersConfig",
 ]
+
+
+
+# ======================================================
+# AUTHENTICATION
+# ======================================================
+AUTH_USER_MODEL = "accounts.User"
 
 
 
@@ -397,15 +410,28 @@ GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 # ======================================================
 # FIREBASE CONFIGURATION
 # ======================================================
-FIREBASE_CONFIG = {
-    "type": "service_account",
-    "project_id": os.getenv("FIREBASE_PROJECT_ID"),
-    "private_key_id": os.getenv("FIREBASE_PRIVATE_KEY_ID"),
-    "private_key": os.getenv("FIREBASE_PRIVATE_KEY", "").replace("\\n", "\n"),
-    "client_email": os.getenv("FIREBASE_CLIENT_EMAIL"),
-    "client_id": os.getenv("FIREBASE_CLIENT_ID"),
-    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-    "token_uri": "https://oauth2.googleapis.com/token",
-    "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
-    "client_x509_cert_url": os.getenv("FIREBASE_CLIENT_X509_CERT_URL"),
-}
+import json
+
+# Load Firebase config from JSON file
+firebase_config_path = BASE_DIR / "core" / "firebase_key.json"
+try:
+    with open(firebase_config_path, 'r') as f:
+        FIREBASE_CONFIG = json.load(f)
+    print("[OK] Firebase config loaded from firebase_key.json")
+except FileNotFoundError:
+    print("[WARNING] Firebase config file not found, using environment variables")
+    FIREBASE_CONFIG = {
+        "type": "service_account",
+        "project_id": os.getenv("FIREBASE_PROJECT_ID"),
+        "private_key_id": os.getenv("FIREBASE_PRIVATE_KEY_ID"),
+        "private_key": os.getenv("FIREBASE_PRIVATE_KEY", "").replace("\\n", "\n"),
+        "client_email": os.getenv("FIREBASE_CLIENT_EMAIL"),
+        "client_id": os.getenv("FIREBASE_CLIENT_ID"),
+        "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+        "token_uri": "https://oauth2.googleapis.com/token",
+        "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+        "client_x509_cert_url": os.getenv("FIREBASE_CLIENT_X509_CERT_URL"),
+    }
+except json.JSONDecodeError:
+    print("❌ Invalid Firebase config JSON file")
+    FIREBASE_CONFIG = None

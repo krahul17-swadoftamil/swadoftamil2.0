@@ -1,23 +1,19 @@
 /* ======================================================
-   SkeletonCard — Neutral Loading Placeholder
-   Purpose: Prevent layout shift & show loading intent
+   SkeletonCard - Premium Warm Loading Placeholder
 ====================================================== */
 
 export default function SkeletonCard() {
   return (
-    <div className="rounded-3xl border border-white/5 bg-white/2 overflow-hidden animate-pulse">
+    <div className="rounded-3xl border border-amber-100/70 bg-white/80 overflow-hidden animate-pulse shadow-sm">
+      <div className="aspect-square bg-stone-100" />
 
-      {/* Image placeholder */}
-      <div className="aspect-square bg-white/5" />
-
-      {/* Text + action placeholder */}
-      <div className="p-3 space-y-2">
-        <div className="h-3 w-3/4 rounded bg-white/10" />
-        <div className="h-3 w-1/2 rounded bg-white/10" />
+      <div className="p-4 space-y-2">
+        <div className="h-3 w-3/4 rounded bg-stone-200" />
+        <div className="h-3 w-1/2 rounded bg-stone-200" />
 
         <div className="pt-2 flex items-center justify-between">
-          <div className="h-4 w-10 rounded bg-white/10" />
-          <div className="h-7 w-14 rounded-full bg-white/10" />
+          <div className="h-4 w-12 rounded bg-stone-200" />
+          <div className="h-7 w-16 rounded-full bg-amber-100" />
         </div>
       </div>
     </div>

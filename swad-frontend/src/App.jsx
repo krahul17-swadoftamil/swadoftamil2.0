@@ -1,99 +1,191 @@
-import { Routes, Route, Navigate } from "react-router-dom";
-import { Suspense, lazy, useEffect } from "react";
+import { Routes, Route } from "react-router-dom";
+import { useState } from "react";
 
-import Navbar from "./components/Navbar";
-import CheckoutContainer from "./components/CheckoutContainer";
-import FloatingCart from "./components/FloatingCart";
-
-import { AuthProvider } from "./context/AuthContext";
+/* ================= CONTEXT ================= */
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import { JWTProvider } from "./context/JWTContext";
 import { CartProvider } from "./context/CartContext";
-import { JWTProvider, useJWT } from "./context/JWTContext";
-import { setJWTTokenGetter } from "./api";
+import { NavbarProvider } from "./context/NavbarContext";
 
-/* ================= LAZY PAGES ================= */
-const Welcome = lazy(() => import("./pages/Welcome"));
-const Home = lazy(() => import("./pages/Home"));
-const Items = lazy(() => import("./pages/ItemsPage"));
-const About = lazy(() => import("./pages/About"));
-const Snacks = lazy(() => import("./pages/Snacks"));
-const SubscriptionPage = lazy(() => import("./pages/SubscriptionPage"));
-const MyOrders = lazy(() => import("./pages/MyOrders"));
-const OrderDetails = lazy(() => import("./pages/OrderDetails"));
-const MobileSignup = lazy(() => import("./pages/MobileSignup"));
-const GoogleCallback = lazy(() => import("./pages/GoogleCallback"));
+/* ================= LAYOUT ================= */
+import PremiumNavbar from "./components/PremiumNavbar";
+import AccountModal from "./components/AccountModal";
+import NotificationCenter from "./components/NotificationCenter";
+import FloatingCart from "./components/FloatingCart";
+import AuthOnboardingModal from "./components/AuthOnboardingModal";
 
-// Page loader component
-function PageLoader() {
+/* ================= PAGES ================= */
+import Home from "./pages/Home";
+import Snacks from "./pages/Snacks";
+import SnacksPage from "./pages/SnacksPage";
+import ItemsPage from "./pages/ItemsPage";
+
+import Orders from "./pages/Orders";
+import OrderDetails from "./pages/OrderDetails";
+
+import Billing from "./pages/Billing";
+import BillingLogin from "./pages/BillingLogin";
+import StaffLogin from "./pages/StaffLogin";
+
+import MobileSignup from "./pages/MobileSignup";
+import GoogleCallback from "./pages/GoogleCallback";
+
+import About from "./pages/About";
+import ContactUs from "./pages/ContactUs";
+import Services from "./pages/Services";
+import SubscriptionPage from "./pages/SubscriptionPage";
+import WhyUs from "./pages/WhyUs";
+import Welcome from "./pages/Welcome";
+import Profile from "./pages/Profile";
+
+/* ================= OPTIONAL ================= */
+import ProtectedRoute from "./components/ProtectedRoute";
+import WelcomeGuard from "./components/WelcomeGuard";
+import QuickCheckoutModal from "./components/QuickCheckoutModal";
+import { useCart } from "./context/CartContext";
+
+export default function App() {
+  /* ================= GLOBAL AUTH MODAL ================= */
+  const [showLogin, setShowLogin] = useState(false);
+
+  const openLogin = () => setShowLogin(true);
+  const closeLogin = () => setShowLogin(false);
+
   return (
-    <div className="flex items-center justify-center min-h-screen">
-      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent"></div>
-    </div>
+    <AuthProvider>
+      <JWTProvider>
+        <CartProvider onAuthRequired={openLogin}>
+          <NavbarProvider>
+            <AppContent 
+              showLogin={showLogin} 
+              openLogin={openLogin} 
+              closeLogin={closeLogin} 
+            />
+          </NavbarProvider>
+        </CartProvider>
+      </JWTProvider>
+    </AuthProvider>
   );
 }
 
-// JWT initializer component
-function JWTInitializer() {
-  const { getValidAccessToken } = useJWT();
-
-  useEffect(() => {
-    // Set the JWT token getter for the API client
-    setJWTTokenGetter(getValidAccessToken);
-  }, [getValidAccessToken]);
-
-  return null;
+function AppContent({ showLogin, openLogin, closeLogin }) {
+  return (
+    <AppContentInner 
+      showLogin={showLogin}
+      openLogin={openLogin}
+      closeLogin={closeLogin}
+    />
+  );
 }
 
-export default function App() {
+// Inner component that can safely use useCart
+function AppContentInner({ showLogin, openLogin, closeLogin }) {
+  const { isAuthenticated, authOnboarding, clearAuthOnboarding } = useAuth();
+  const { checkoutOpen, closeCheckout, placeOrderAsync, clearPendingCheckout } = useCart();
+  const handleLoginClose = () => {
+    const hasToken = Boolean(localStorage.getItem("access_token"));
+    if (!isAuthenticated && !hasToken) {
+      clearPendingCheckout?.();
+    }
+    closeLogin();
+  };
   return (
-    <JWTProvider>
-      <AuthProvider>
-        <CartProvider>
-          <JWTInitializer />
-          <div className="min-h-screen flex flex-col bg-app text-text">
-            {/* ================= NAVBAR ================= */}
-            <Navbar />
+    <div className="min-h-screen bg-background text-foreground transition-colors duration-300">
 
-            {/* ================= MAIN CONTENT ================= */}
-            <main className="flex-1">
-              <Suspense fallback={<PageLoader />}>
-                <Routes>
-                  {/* ENTRY POINT */}
-                  <Route path="/" element={<Navigate to="/welcome" replace />} />
-                  <Route path="/welcome" element={<Welcome />} />
+      {/* ================= NAVBAR ================= */}
+      <PremiumNavbar onLoginClick={openLogin} />
 
-                  {/* MAIN APP */}
-                  <Route path="/home" element={<Home />} />
-                  <Route path="/items" element={<Items />} />
-                  <Route path="/about" element={<About />} />
-                  <Route path="/snacks" element={<Snacks />} />
-                  <Route path="/subscription" element={<SubscriptionPage />} />
+      {/* ================= ROUTES ================= */}
+      <main>
+        <Routes>
+          {/* PUBLIC */}
+          <Route path="/" element={<Home onLoginClick={openLogin} />} />
+          <Route path="/snacks" element={<Snacks />} />
+          <Route path="/snacks/:id" element={<SnacksPage />} />
+          <Route path="/items" element={<ItemsPage />} />
 
-                  {/* AUTH */}
-                  <Route path="/signup" element={<MobileSignup />} />
-                  <Route
-                    path="/auth/google/callback"
-                    element={<GoogleCallback />}
-                />
+          <Route path="/about" element={<About />} />
+          <Route path="/contact" element={<ContactUs />} />
+          <Route path="/services" element={<Services />} />
+          <Route path="/why-us" element={<WhyUs />} />
+          <Route path="/subscription" element={<SubscriptionPage />} />
+          <Route
+            path="/welcome"
+            element={
+              <WelcomeGuard>
+                <Welcome />
+              </WelcomeGuard>
+            }
+          />
 
-                {/* ORDERS */}
-                <Route path="/my-orders" element={<MyOrders />} />
-                <Route
-                  path="/orders/:orderId"
-                  element={<OrderDetails />}
-                />
+          {/* AUTH HELPERS */}
+          <Route path="/signup" element={<MobileSignup />} />
+          <Route path="/auth/google/callback" element={<GoogleCallback />} />
+          <Route path="/billing/login" element={<BillingLogin />} />
+          <Route path="/staff/login" element={<StaffLogin />} />
 
-                {/* FALLBACK */}
-                <Route path="*" element={<Navigate to="/welcome" replace />} />
-              </Routes>
-            </Suspense>
-          </main>
+          {/* PROTECTED */}
+          <Route
+            path="/orders"
+            element={
+              <ProtectedRoute onAuthRequired={openLogin}>
+                <Orders />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/orders/:id"
+            element={
+              <ProtectedRoute onAuthRequired={openLogin}>
+                <OrderDetails />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute onAuthRequired={openLogin}>
+                <Profile />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/billing"
+            element={
+              <ProtectedRoute onAuthRequired={openLogin}>
+                <Billing />
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </main>
 
-          {/* ================= GLOBAL OVERLAYS ================= */}
-          <CheckoutContainer />
-          <FloatingCart />
-        </div>
-      </CartProvider>
-    </AuthProvider>
-  </JWTProvider>
+      {/* ================= GLOBAL LOGIN MODAL ================= */}
+      <AccountModal
+        open={showLogin}
+        onClose={handleLoginClose}
+        onSuccess={closeLogin}
+      />
+
+      <AuthOnboardingModal
+        open={authOnboarding?.open}
+        requirements={authOnboarding}
+        onClose={clearAuthOnboarding}
+      />
+
+      {/* ================= FLOATING CART ================= */}
+      <FloatingCart />
+
+      {/* ================= CHECKOUT MODAL ================= */}
+      <QuickCheckoutModal
+        open={checkoutOpen}
+        onClose={closeCheckout}
+        onPlace={placeOrderAsync}
+        onAuthRequired={openLogin}
+      />
+
+      {/* ================= GLOBAL NOTIFICATIONS ================= */}
+      <NotificationCenter />
+    </div>
   );
 }

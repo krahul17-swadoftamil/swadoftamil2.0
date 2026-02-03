@@ -4,12 +4,11 @@ from rest_framework_simplejwt.views import (
     TokenRefreshView,
     TokenVerifyView,
 )
-from .views import AuthViewSet, CustomerViewSet
+from .views import AuthViewSet
 from .jwt_views import FirebaseTokenObtainPairView, CustomTokenObtainPairView
 
 # ViewSets → method routers
 auth = AuthViewSet.as_view
-customer = CustomerViewSet.as_view
 
 urlpatterns = [
     # ==================================================
@@ -68,14 +67,5 @@ urlpatterns = [
         "logout/",
         auth({"post": "logout"}),
         name="auth-logout",
-    ),
-
-    # ==================================================
-    # CUSTOMER (SESSION REQUIRED)
-    # ==================================================
-    path(
-        "me/",
-        customer({"get": "me", "patch": "update_profile"}),
-        name="customer-me",
     ),
 ]

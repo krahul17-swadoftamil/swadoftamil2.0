@@ -103,12 +103,12 @@ function SmartReOrder({ onReOrder }) {
         <motion.button
           onClick={handleReOrder}
           disabled={isReordering}
-          className="w-full bg-accent text-black font-bold py-3 px-6 rounded-xl hover:bg-accent/90 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full bg-accent text-accent-foreground font-bold py-3 px-6 rounded-xl hover:bg-accent/90 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
           whileTap={{ scale: 0.98 }}
         >
           {isReordering ? (
             <span className="flex items-center justify-center gap-2">
-              <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
+              <div className="w-4 h-4 border-2 border-accent-foreground border-t-transparent rounded-full animate-spin" />
               Adding to Cart...
             </span>
           ) : (

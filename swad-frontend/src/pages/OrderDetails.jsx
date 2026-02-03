@@ -9,7 +9,7 @@ import {
   MapPinIcon,
 } from "lucide-react";
 
-import { api } from "../api";
+import api from "../api";
 import { useAuth } from "../context/AuthContext";
 
 /* ======================================================

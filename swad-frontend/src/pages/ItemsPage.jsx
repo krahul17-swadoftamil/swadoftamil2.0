@@ -101,15 +101,15 @@ export default function ItemsPage() {
           </p>
           <div className="flex flex-wrap gap-6 mt-6 text-sm text-muted">
             <div className="flex items-center gap-2">
-              <span className="text-green-600">✓</span>
+              <span className="text-green-600 dark:text-green-400">✓</span>
               <span>Sourced daily from local markets</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-green-600">✓</span>
+              <span className="text-green-600 dark:text-green-400">✓</span>
               <span>Authentic Tamil Nadu recipes</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-green-600">✓</span>
+              <span className="text-green-600 dark:text-green-400">✓</span>
               <span>Prepared fresh every morning</span>
             </div>
           </div>

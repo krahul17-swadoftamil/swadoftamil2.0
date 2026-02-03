@@ -1,273 +1,218 @@
-/* ======================================================
-   api.js — Swad of Tamil (JWT + SESSION HYBRID)
-   Supports both JWT and session authentication
-   Features: Retry logic, deduplication, JWT/CSRF handling
-====================================================== */
+import axios from "axios";
 
-const RAW_BASE =
-  import.meta.env.VITE_API_BASE_URL ||
-  "/api";
+const api = axios.create({
+  baseURL: "http://127.0.0.1:8000/api",
+  withCredentials: true, // IMPORTANT for session cart
+});
 
-export const API_BASE = RAW_BASE.replace(/\/$/, "");
-
-// Request deduplication cache
-const requestCache = new Map();
-const REQUEST_CACHE_TTL = 5000; // 5 seconds
-
-// CSRF token storage (for session auth)
-let csrfToken = null;
-
-/* ======================================================
-   CSRF TOKEN MANAGEMENT (SESSION AUTH)
-====================================================== */
-
-async function getCsrfToken() {
-  if (csrfToken) return csrfToken;
-
-  try {
-    // Try to get CSRF token from a cookie first
-    const cookieToken = document.cookie
-      .split('; ')
-      .find(row => row.startsWith('csrftoken='))
-      ?.split('=')[1];
-
-    if (cookieToken) {
-      csrfToken = cookieToken;
-      return csrfToken;
-    }
-
-    // Fallback: Make a GET request to get the token
-    const response = await fetch(`${API_BASE}/auth/csrf/`, {
-      credentials: 'include',
-    });
-
-    if (response.ok) {
-      const data = await response.json();
-      csrfToken = data.csrfToken;
-    }
-  } catch (error) {
-    console.warn('Failed to get CSRF token:', error);
-  }
-
-  return csrfToken;
-}
-
-/* ======================================================
-   JWT TOKEN MANAGEMENT
-====================================================== */
-
-// Global JWT token getter (will be set by JWT context)
-let getJWTToken = null;
-
-export function setJWTTokenGetter(getter) {
-  getJWTToken = getter;
-}
-
-/* ======================================================
-   AUTHENTICATION HEADERS
-====================================================== */
-
-async function getAuthHeaders(includeCSRF = true) {
-  const headers = {
-    'Content-Type': 'application/json',
-  };
-
-  // Add JWT token if available
-  if (getJWTToken) {
-    const token = await getJWTToken();
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-      return headers; // JWT takes precedence, skip CSRF
-    }
-  }
-
-  // Fallback to session auth with CSRF
-  if (includeCSRF) {
-    const csrf = await getCsrfToken();
-    if (csrf) {
-      headers['X-CSRFToken'] = csrf;
-    }
-  }
-
-  return headers;
-}
-
-/* ======================================================
-   CORE REQUEST WITH RETRY & DEDUPLICATION
-====================================================== */
-
-async function request(endpoint, options = {}, retryCount = 0) {
-  if (!endpoint.startsWith("/")) {
-    throw new Error(`Endpoint must start with '/': ${endpoint}`);
-  }
-
-  const url = `${API_BASE}${endpoint}`;
-  const cacheKey = `${options.method || 'GET'}-${url}-${JSON.stringify(options.body || {})}`;
-
-  // Check cache for GET requests
-  if ((options.method || 'GET') === 'GET' && requestCache.has(cacheKey)) {
-    const cached = requestCache.get(cacheKey);
-    if (Date.now() - cached.timestamp < REQUEST_CACHE_TTL) {
-      return cached.data;
-    } else {
-      requestCache.delete(cacheKey);
-    }
-  }
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
-
-  try {
-    const headers = {
-      Accept: "application/json",
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...(options.headers || {}),
-    };
-
-    // Add authentication headers (JWT or CSRF)
-    const authHeaders = await getAuthHeaders((options.method || 'GET') !== 'GET');
-    Object.assign(headers, authHeaders);
-
-    const res = await fetch(url, {
-      method: options.method || "GET",
-      body: options.body,
-      headers,
-      credentials: "include", // 🔥 REQUIRED for Django sessions
-      signal: controller.signal,
-    });
-
-    const contentType = res.headers.get("content-type") || "";
-    const data = contentType.includes("application/json")
-      ? await res.json()
-      : await res.text();
-
-    if (!res.ok) {
-      const error = new Error(extractError(data, res));
-      error.status = res.status;
-      error.data = data;
-
-      // Retry logic for network errors and 5xx server errors
-      if (retryCount < 2 && (res.status >= 500 || res.status === 0)) {
-        console.warn(`Request failed, retrying (${retryCount + 1}/2):`, error.message);
-        await new Promise(resolve => setTimeout(resolve, 1000 * (retryCount + 1))); // Exponential backoff
-        return request(endpoint, options, retryCount + 1);
+// Get CSRF token from cookie or meta tag
+function getCsrfToken() {
+  // Try to get from cookie
+  const name = 'csrftoken';
+  let cookieValue = null;
+  if (document.cookie && document.cookie !== '') {
+    const cookies = document.cookie.split(';');
+    for (let i = 0; i < cookies.length; i++) {
+      const cookie = cookies[i].trim();
+      if (cookie.substring(0, name.length + 1) === (name + '=')) {
+        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+        break;
       }
+    }
+  }
+  return cookieValue;
+}
 
-      throw error;
+// Add request interceptor to include CSRF token
+api.interceptors.request.use(
+  config => {
+    const csrfToken = getCsrfToken();
+    if (csrfToken) {
+      config.headers['X-CSRFToken'] = csrfToken;
+      console.log("CSRF token added to request");
     }
 
-    // Cache successful GET responses
-    if ((options.method || 'GET') === 'GET') {
-      requestCache.set(cacheKey, {
-        data: data,
-        timestamp: Date.now()
-      });
+    // Ensure JSON content-type for API requests to avoid accidental form-encoding
+    if (!config.headers['Content-Type'] && !config.headers['content-type']) {
+      config.headers['Content-Type'] = 'application/json';
+    }
 
-      // Clean up old cache entries periodically
-      if (requestCache.size > 50) {
-        const now = Date.now();
-        for (const [key, value] of requestCache.entries()) {
-          if (now - value.timestamp > REQUEST_CACHE_TTL) {
-            requestCache.delete(key);
-          }
+    return config;
+  },
+  error => Promise.reject(error)
+);
+
+// Add response interceptor to handle errors better
+api.interceptors.response.use(
+  response => response,
+  error => {
+    // Log detailed error information for debugging
+    if (error.response) {
+      // The request was made and the server responded with a status code
+      // that falls out of the range of 2xx
+      console.error('API Error Response:', {
+        status: error.response.status,
+        data: error.response.data,
+        headers: error.response.headers,
+        config: {
+          url: error.config.url,
+          method: error.config.method,
         }
-      }
+      });
+    } else if (error.request) {
+      // The request was made but no response was received
+      console.error('No Response from Server:', {
+        request: error.request,
+        message: error.message
+      });
+    } else {
+      // Something happened in setting up the request that triggered an Error
+      console.error('Request Setup Error:', {
+        message: error.message
+      });
     }
-
-    return data;
-  } catch (err) {
-    if (err.name === "AbortError") {
-      throw new Error("Request timed out (15s)");
-    }
-
-    // Retry network errors
-    if (retryCount < 2 && (err.name === 'TypeError' || err.message.includes('fetch'))) {
-      console.warn(`Network error, retrying (${retryCount + 1}/2):`, err.message);
-      await new Promise(resolve => setTimeout(resolve, 1000 * (retryCount + 1)));
-      return request(endpoint, options, retryCount + 1);
-    }
-
-    throw err;
-  } finally {
-    clearTimeout(timeoutId);
+    
+    return Promise.reject(error);
   }
-}
+);
 
-/* ======================================================
-   ERROR NORMALIZATION
-====================================================== */
+export default api;
 
-function extractError(data, res) {
-  if (!data) return `${res.status} ${res.statusText}`;
-
-  if (typeof data === "string") return data;
-  if (data.detail) return data.detail;
-  if (data.message) return data.message;
-
-  if (typeof data === "object") {
-    const first = Object.values(data)[0];
-    if (Array.isArray(first)) return first[0];
-    if (typeof first === "string") return first;
-  }
-
-  return `${res.status} ${res.statusText || "API Error"}`;
-}
-
-/* ======================================================
-   QUERY PARAM HELPER
-====================================================== */
-
-function withParams(endpoint, params = {}) {
-  const qs = new URLSearchParams(
-    Object.entries(params).filter(
-      ([, v]) => v !== undefined && v !== null && v !== ""
-    )
-  ).toString();
-
-  return qs ? `${endpoint}?${qs}` : endpoint;
-}
-
-/* ======================================================
-   PUBLIC API
-====================================================== */
-
-export const api = {
-  get(endpoint, params) {
-    return request(withParams(endpoint, params));
-  },
-
-  post(endpoint, payload) {
-    return request(endpoint, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-  },
-};
-
-/* ======================================================
-   DOMAIN HELPERS
-====================================================== */
-
+// Domain helpers
 export function fetchCombos() {
-  return api.get("/menu/combos/").catch(() => []);
+  return api.get("/menu/combos/").then(res => {
+    console.log("🔍 [fetchCombos] Raw API response:", res.data);
+    
+    // Handle pagination - return results if paginated, otherwise return data
+    let data;
+    if (Array.isArray(res.data?.results)) {
+      data = res.data.results;
+      console.log("🔍 [fetchCombos] Detected paginated response, using results array");
+    } else if (Array.isArray(res.data)) {
+      data = res.data;
+      console.log("🔍 [fetchCombos] Detected array response");
+    } else {
+      data = res.data?.data || [];
+      console.log("🔍 [fetchCombos] Using fallback data structure");
+    }
+    
+    // Normalize combos to ensure they have id field
+    const normalized = data.map(combo => {
+      if (!combo.id && combo.pk) {
+        console.warn("🔄 [fetchCombos] Combo missing id, using pk:", combo.pk);
+        return { ...combo, id: combo.pk };
+      }
+      return combo;
+    });
+    
+    console.log(`🔍 [fetchCombos] Returning ${normalized.length} combos`);
+    if (normalized.length > 0) {
+      console.log("🔍 [fetchCombos] First combo keys:", Object.keys(normalized[0]));
+      console.log("🔍 [fetchCombos] First combo:", normalized[0]);
+    }
+    
+    return normalized;
+  }).catch(err => {
+    console.error("❌ [fetchCombos] Failed to fetch combos:", err);
+    return [];
+  });
 }
 
 export async function fetchPreparedItems() {
-  const data = await api.get("/menu/prepared-items/");
-  return Array.isArray(data?.results) ? data.results : data || [];
+  try {
+    const res = await api.get("/menu/prepared-items/");
+    console.log("🔍 [fetchPreparedItems] Raw API response:", res.data);
+    
+    // Handle pagination
+    let data;
+    if (Array.isArray(res.data?.results)) {
+      data = res.data.results;
+      console.log("🔍 [fetchPreparedItems] Detected paginated response, using results array");
+    } else if (Array.isArray(res.data)) {
+      data = res.data;
+      console.log("🔍 [fetchPreparedItems] Detected array response, count:", data.length);
+    } else {
+      data = res.data?.data || [];
+      console.log("🔍 [fetchPreparedItems] Using fallback data structure");
+    }
+    
+    // Normalize prepared items to ensure they have id field and image
+    const normalized = data.map(item => {
+      const normalized = !item.id && item.pk ? { ...item, id: item.pk } : item;
+      
+      // Log EVERY item's image field
+      console.log(`[DEBUG-API] Item: ${normalized.name}`, {
+        main_image: normalized.main_image,
+        has_image: !!normalized.main_image,
+        all_fields: Object.keys(normalized)
+      });
+      
+      // Log image field information for debugging
+      if (!normalized.main_image && !normalized.image && !normalized.image_url && !normalized.primary_image) {
+        console.warn("🖼️ [fetchPreparedItems] Item has no image field:", {
+          name: normalized.name,
+          id: normalized.id,
+          available_fields: Object.keys(normalized),
+        });
+      }
+      
+      return normalized;
+    });
+    
+    console.log(`🔍 [fetchPreparedItems] Returning ${normalized.length} items`);
+    if (normalized.length > 0) {
+      console.log("🔍 [fetchPreparedItems] First item keys:", Object.keys(normalized[0]));
+      console.log("🔍 [fetchPreparedItems] First item:", normalized[0]);
+    }
+    
+    return normalized;
+  } catch (err) {
+    console.error("❌ [fetchPreparedItems] Failed to fetch prepared items:", err);
+    return [];
+  }
 }
 
 export async function fetchSnacks(params = {}) {
   try {
-    return await api.get("/snacks/snacks/", params);
-  } catch {
+    const res = await api.get("/snacks/snacks/", { params });
+    console.log("🔍 [fetchSnacks] Raw API response:", res.data);
+    
+    // Handle pagination
+    let data;
+    if (Array.isArray(res.data?.results)) {
+      data = res.data.results;
+    } else if (Array.isArray(res.data)) {
+      data = res.data;
+    } else {
+      data = res.data?.data || [];
+    }
+    
+    // Normalize snacks to ensure they have id field
+    const normalized = data.map(snack => {
+      if (!snack.id && snack.pk) {
+        console.warn("🔄 [fetchSnacks] Snack missing id, using pk:", snack.pk);
+        return { ...snack, id: snack.pk };
+      }
+      return snack;
+    });
+    
+    console.log(`🔍 [fetchSnacks] Returning ${normalized.length} snacks`);
+    if (normalized.length > 0) {
+      console.log("🔍 [fetchSnacks] First snack keys:", Object.keys(normalized[0]));
+      console.log("🔍 [fetchSnacks] First snack:", normalized[0]);
+    }
+    
+    return normalized;
+  } catch (err) {
+    console.error("❌ [fetchSnacks] Failed to fetch snacks:", err);
     return [];
   }
 }
 
 export async function fetchSnackRegions() {
   try {
-    return await api.get("/snacks/snacks/regions/");
+    const res = await api.get("/snacks/snacks/regions/");
+    return res.data;
   } catch {
     return [];
   }
@@ -275,7 +220,8 @@ export async function fetchSnackRegions() {
 
 export async function fetchMarketingOffers() {
   try {
-    return await api.get("/menu/marketing-offers/");
+    const res = await api.get("/menu/marketing-offers/");
+    return res.data;
   } catch {
     return [];
   }
@@ -283,7 +229,8 @@ export async function fetchMarketingOffers() {
 
 export async function fetchStoreStatus() {
   try {
-    return await api.get("/orders/store_status/");
+    const res = await api.get("/orders/store_status/");
+    return res.data;
   } catch {
     // Fallback to closed state
     return {
@@ -296,5 +243,5 @@ export async function fetchStoreStatus() {
 }
 
 export function placeOrder(payload) {
-  return api.post("/orders/", payload);
+  return api.post("/orders/", payload).then(res => res.data);
 }

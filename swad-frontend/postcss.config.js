@@ -1,9 +1,4 @@
-/**
- * PostCSS Configuration
- * Used by Tailwind CSS & Autoprefixer
- * Optimized for modern browsers
- */
-
+// postcss.config.js
 export default {
   plugins: {
     tailwindcss: {},

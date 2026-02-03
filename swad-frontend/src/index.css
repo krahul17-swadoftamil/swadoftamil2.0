@@ -2,571 +2,418 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ================= THEME TOKENS ================= */
 @layer base {
-  *, *::before, *::after {
-    box-sizing: border-box;
+  :root {
+    /* LIGHT MODE — Ocean Theme */
+    --bg-main: #f7fbff;
+    --bg-surface: #ffffff;
+    --bg-card: #ffffff;
+    --bg-muted: #eaf4ff;
+
+    --text-main: #0b1c2d;
+    --text-muted: #5c6f82;
+
+    --accent: #F97316;       /* Swad of Tamil Orange */
+    --accent-soft: #fef3e7;
+
+    --gold: #c9a227;         /* Tamil premium */
+    --border: #dbe7f3;
   }
 
-  html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    min-height: 100%;
-  }
+  .dark {
+    /* DARK MODE — Deep Ocean */
+    --bg-main: #07131f;
+    --bg-surface: #0d1f33;
+    --bg-card: #0d1f33;
+    --bg-muted: #10263f;
 
-  html {
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont,
-      "Segoe UI", Roboto, Ubuntu, Cantarell,
-      "Helvetica Neue", Arial, sans-serif;
-  }
+    --text-main: #e6f1ff;
+    --text-muted: #9bb3cc;
 
-  body {
-    background-color: var(--bg-app);
-    color: var(--text-primary);
-    font-size: 16px;
-    line-height: 1.6;
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont,
-      "Segoe UI", Roboto, Ubuntu, Cantarell,
-      "Helvetica Neue", Arial, sans-serif;
-    transition: background-color 300ms ease, color 300ms ease;
-  }
+    --accent: #FB923C;       /* Swad of Tamil Orange (lighter for dark mode) */
+    --accent-soft: #451a03;
 
-  img {
-    display: block;
-    max-width: 100%;
-  }
-
-  ::selection {
-    background: var(--accent);
-    color: #000;
+    --gold: #e0b94f;
+    --border: #1b3552;
   }
 }
-
-/* ================= DESIGN TOKENS (PREMIUM) ================= */
 :root {
-  --radius: 16px;
-  --card-padding: 12px;
-  --card-gap: 14px;
-  --accent-glow: rgba(250,204,21,0.06);
-  --accent-glow-strong: rgba(250,204,21,0.12);
-  --success: #43a047;
-  --muted-rgba: 0,0,0,0.45;
+  /* ================= LIGHT THEME COLORS ================= */
+  --background: 45 20% 98%;
+  --surface: 35 100% 97%;
+  --card: 0 0% 100%;
+  --popover: 0 0% 100%;
+  --muted: 0 0% 96%;
 
-  /* Default Theme Fallbacks (Light Theme) */
-  --theme-bg-app: var(--theme-light-bg-app);
-  --theme-bg-surface: var(--theme-light-bg-surface);
-  --theme-bg-card: var(--theme-light-bg-card);
-  --theme-bg-modal: var(--theme-light-bg-modal);
-  --theme-text-primary: var(--theme-light-text-primary);
-  --theme-text-muted: var(--theme-light-text-muted);
-  --theme-text-soft: var(--theme-light-text-soft);
-  --theme-accent: var(--theme-light-accent);
-  --theme-accent-strong: var(--theme-light-accent-strong);
-  --theme-border: var(--theme-light-border);
-  --theme-shadow-soft: var(--theme-light-shadow-soft);
-  --theme-shadow-hover: var(--theme-light-shadow-hover);
-  --theme-accent-glow: var(--theme-light-accent-glow);
-  --theme-accent-glow-strong: var(--theme-light-accent-glow-strong);
+  --foreground: 222.2 84% 4.9%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+
+  --card-foreground: 222.2 84% 4.9%;
+  --popover-foreground: 222.2 84% 4.9%;
+
+  --primary: 222.2 47.4% 11.2%;
+  --primary-foreground: 210 40% 98%;
+
+  --secondary: 210 40% 96%;
+  --secondary-foreground: 222.2 84% 4.9%;
+
+  --accent: 210 40% 96%;
+  --accent-foreground: 222.2 84% 4.9%;
+
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 210 40% 98%;
+
+  --border: 214.3 31.8% 91.4%;
+  --input: 214.3 31.8% 91.4%;
+  --ring: 222.2 84% 4.9%;
+
+  /* ================= ACCENT COLORS ================= */
+  --accent-color: 142 76% 36%;
+  --accent-hover: 142 76% 32%;
+  --accent-light: 142 76% 90%;
+  --accent-dark: 142 76% 20%;
+
+  /* ================= STATUS COLORS ================= */
+  --success: 142 76% 36%;
+  --success-light: 142 76% 90%;
+  --warning: 38 92% 50%;
+  --warning-light: 38 92% 90%;
+  --error: 0 84% 60%;
+  --error-light: 0 84% 90%;
+
+  /* ================= SHADOWS ================= */
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+
+  /* ================= GRADIENTS ================= */
+  --gradient-primary: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--accent)) 100%);
+  --gradient-accent: linear-gradient(135deg, hsl(var(--accent-color)) 0%, hsl(var(--accent-hover)) 100%);
+  --gradient-surface: linear-gradient(135deg, hsl(var(--surface)) 0%, hsl(var(--card)) 100%);
 }
 
-/*
-  THEME SYSTEM USAGE:
-  ===================
+/* ================= DARK THEME COLORS ================= */
+.dark {
+  --background: 210 25% 6%;
+  --surface: 210 25% 12%;
+  --card: 210 25% 9%;
+  --popover: 210 25% 12%;
+  --muted: 210 25% 10%;
 
-  HTML Classes for Theme Selection:
-  - <html class="light">   - Default warm light theme
-  - <html class="dark">    - Dark theme with golden accents
-  - <html class="warm">    - Warm sunset/orange theme
-  - <html class="cool">    - Cool mint/teal theme
-  - <html class="contrast"> - High contrast accessibility theme
-  - <html class="vintage">  - Sepia vintage theme
+  --foreground: 210 20% 95%;
+  --muted-foreground: 210 15% 75%;
 
-  Data Attributes (Alternative):
-  - <html data-theme="light">
-  - <html data-theme="dark">
-  - etc.
+  --card-foreground: 210 20% 95%;
+  --popover-foreground: 210 20% 95%;
 
-  JavaScript Theme Switching:
-  document.documentElement.className = 'dark';
-  // or
-  document.documentElement.setAttribute('data-theme', 'dark');
+  --primary: 210 20% 95%;
+  --primary-foreground: 210 25% 9%;
 
-  CSS Custom Properties Available:
-  --bg-app, --bg-surface, --bg-card, --bg-modal
-  --text-primary, --text-muted, --text-soft
-  --accent, --accent-strong
-  --border, --shadow-soft, --shadow-hover
-  --accent-glow, --accent-glow-strong
+  --secondary: 210 25% 10%;
+  --secondary-foreground: 210 20% 95%;
 
-  Theme Preview Classes (for theme selector UI):
-  .theme-preview-light, .theme-preview-dark, .theme-preview-warm, etc.
+  --accent: 210 25% 10%;
+  --accent-foreground: 210 20% 95%;
 
-  Theme Index System:
-  - [0-3]: Background colors
-  - [4-6]: Text colors
-  - [7-8]: Accent colors
-  - [9-11]: UI elements (borders, shadows)
-  - [12-13]: Glow effects
-*/
+  --destructive: 0 62.8% 30.6%;
+  --destructive-foreground: 210 20% 95%;
 
-/* ================= LIGHT THEME INDEX ================= */
-html.light {
-  /* Background Colors [0-3] */
-  --theme-light-bg-app: #f9f6f1;
-  --theme-light-bg-surface: #f2ede7;
-  --theme-light-bg-card: #ffffff;
-  --theme-light-bg-modal: #ffffff;
+  --border: 217.2 32.6% 17.5%;
+  --input: 217.2 32.6% 17.5%;
+  --ring: 212.7 26.8% 83.9%;
 
-  /* Text Colors [4-6] */
-  --theme-light-text-primary: #1f1b18;
-  --theme-light-text-muted: #6e6159;
-  --theme-light-text-soft: #9a8f86;
+  /* ================= ACCENT COLORS (DARK) ================= */
+  --accent-color: 142 76% 46%;
+  --accent-hover: 142 76% 52%;
+  --accent-light: 142 76% 15%;
+  --accent-dark: 142 76% 30%;
 
-  /* Accent Colors [7-8] */
-  --theme-light-accent: #d4a032;
-  --theme-light-accent-strong: #e6b545;
+  /* ================= STATUS COLORS (DARK) ================= */
+  --success: 142 76% 46%;
+  --success-light: 142 76% 15%;
+  --warning: 38 92% 60%;
+  --warning-light: 38 92% 15%;
+  --error: 0 84% 70%;
+  --error-light: 0 84% 15%;
 
-  /* UI Elements [9-11] */
-  --theme-light-border: rgba(31, 27, 24, 0.08);
-  --theme-light-shadow-soft: 0 6px 18px rgba(31, 27, 24, 0.06);
-  --theme-light-shadow-hover: 0 12px 30px rgba(31, 27, 24, 0.1);
-
-  /* Glow Effects [12-13] */
-  --theme-light-accent-glow: rgba(212,160,50,0.06);
-  --theme-light-accent-glow-strong: rgba(212,160,50,0.12);
+  /* ================= SHADOWS (DARK) ================= */
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.4), 0 1px 2px -1px rgb(0 0 0 / 0.4);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4);
+  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.4), 0 8px 10px -6px rgb(0 0 0 / 0.4);
 }
 
-/* ================= DARK THEME INDEX ================= */
-html.dark {
-  /* Background Colors [0-3] */
-  --theme-dark-bg-app: #0e0e0e;
-  --theme-dark-bg-surface: #141414;
-  --theme-dark-bg-card: #151515;
-  --theme-dark-bg-modal: #1b1b1b;
-
-  /* Text Colors [4-6] */
-  --theme-dark-text-primary: #f8f8f8;
-  --theme-dark-text-muted: #c8d0e0;
-  --theme-dark-text-soft: #94a3b8;
-
-  /* Accent Colors [7-8] */
-  --theme-dark-accent: #facc15;
-  --theme-dark-accent-strong: #fde047;
-
-  /* UI Elements [9-11] */
-  --theme-dark-border: rgba(255, 255, 255, 0.06);
-  --theme-dark-shadow-soft: 0 6px 18px rgba(0, 0, 0, 0.6);
-  --theme-dark-shadow-hover: 0 14px 34px rgba(0, 0, 0, 0.8);
-
-  /* Glow Effects [12-13] */
-  --theme-dark-accent-glow: rgba(250,204,21,0.06);
-  --theme-dark-accent-glow-strong: rgba(250,204,21,0.12);
+/* ================= BASE STYLES ================= */
+* {
+  @apply border-border;
 }
 
-/* ================= WARM/SUNSET THEME INDEX ================= */
-html.warm {
-  /* Background Colors [0-3] */
-  --theme-warm-bg-app: #fef7ed;
-  --theme-warm-bg-surface: #fed7aa;
-  --theme-warm-bg-card: #ffffff;
-  --theme-warm-bg-modal: #ffffff;
-
-  /* Text Colors [4-6] */
-  --theme-warm-text-primary: #9a3412;
-  --theme-warm-text-muted: #c2410c;
-  --theme-warm-text-soft: #ea580c;
-
-  /* Accent Colors [7-8] */
-  --theme-warm-accent: #dc2626;
-  --theme-warm-accent-strong: #ef4444;
-
-  /* UI Elements [9-11] */
-  --theme-warm-border: rgba(154, 52, 18, 0.08);
-  --theme-warm-shadow-soft: 0 6px 18px rgba(154, 52, 18, 0.06);
-  --theme-warm-shadow-hover: 0 12px 30px rgba(154, 52, 18, 0.1);
-
-  /* Glow Effects [12-13] */
-  --theme-warm-accent-glow: rgba(220,38,38,0.06);
-  --theme-warm-accent-glow-strong: rgba(220,38,38,0.12);
+body {
+  @apply bg-background text-foreground font-body;
+  font-feature-settings: "rlig" 1, "calt" 1;
+  transition: background-color 0.35s ease, color 0.35s ease;
 }
 
-/* ================= COOL/MINT THEME INDEX ================= */
-html.cool {
-  /* Background Colors [0-3] */
-  --theme-cool-bg-app: #f0fdfa;
-  --theme-cool-bg-surface: #ccfbf1;
-  --theme-cool-bg-card: #ffffff;
-  --theme-cool-bg-modal: #ffffff;
-
-  /* Text Colors [4-6] */
-  --theme-cool-text-primary: #115e59;
-  --theme-cool-text-muted: #0f766e;
-  --theme-cool-text-soft: #14b8a6;
-
-  /* Accent Colors [7-8] */
-  --theme-cool-accent: #0891b2;
-  --theme-cool-accent-strong: #06b6d4;
-
-  /* UI Elements [9-11] */
-  --theme-cool-border: rgba(17, 94, 89, 0.08);
-  --theme-cool-shadow-soft: 0 6px 18px rgba(17, 94, 89, 0.06);
-  --theme-cool-shadow-hover: 0 12px 30px rgba(17, 94, 89, 0.1);
-
-  /* Glow Effects [12-13] */
-  --theme-cool-accent-glow: rgba(8,145,178,0.06);
-  --theme-cool-accent-glow-strong: rgba(8,145,178,0.12);
+html {
+  scroll-behavior: smooth;
+  transition: background-color 0.35s ease, color 0.35s ease;
 }
 
-/* ================= HIGH CONTRAST THEME INDEX ================= */
-html.contrast {
-  /* Background Colors [0-3] */
-  --theme-contrast-bg-app: #000000;
-  --theme-contrast-bg-surface: #1a1a1a;
-  --theme-contrast-bg-card: #ffffff;
-  --theme-contrast-bg-modal: #ffffff;
-
-  /* Text Colors [4-6] */
-  --theme-contrast-text-primary: #ffffff;
-  --theme-contrast-text-muted: #e5e5e5;
-  --theme-contrast-text-soft: #cccccc;
-
-  /* Accent Colors [7-8] */
-  --theme-contrast-accent: #ffff00;
-  --theme-contrast-accent-strong: #ffff99;
-
-  /* UI Elements [9-11] */
-  --theme-contrast-border: rgba(255, 255, 255, 0.3);
-  --theme-contrast-shadow-soft: 0 6px 18px rgba(0, 0, 0, 0.8);
-  --theme-contrast-shadow-hover: 0 14px 34px rgba(0, 0, 0, 1.0);
-
-  /* Glow Effects [12-13] */
-  --theme-contrast-accent-glow: rgba(255,255,0,0.1);
-  --theme-contrast-accent-glow-strong: rgba(255,255,0,0.2);
+/* ================= COMPONENT STYLES ================= */
+/* ================= BUTTON STYLES ================= */
+.btn {
+  @apply inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none ring-offset-background;
 }
 
-/* ================= VINTAGE/SEPIA THEME INDEX ================= */
-html.vintage {
-  /* Background Colors [0-3] */
-  --theme-vintage-bg-app: #faf7f0;
-  --theme-vintage-bg-surface: #f5f0e8;
-  --theme-vintage-bg-card: #ffffff;
-  --theme-vintage-bg-modal: #ffffff;
-
-  /* Text Colors [4-6] */
-  --theme-vintage-text-primary: #5d4e37;
-  --theme-vintage-text-muted: #8b7355;
-  --theme-vintage-text-soft: #b0916a;
-
-  /* Accent Colors [7-8] */
-  --theme-vintage-accent: #a0785a;
-  --theme-vintage-accent-strong: #c49b7a;
-
-  /* UI Elements [9-11] */
-  --theme-vintage-border: rgba(93, 78, 55, 0.12);
-  --theme-vintage-shadow-soft: 0 6px 18px rgba(93, 78, 55, 0.08);
-  --theme-vintage-shadow-hover: 0 12px 30px rgba(93, 78, 55, 0.12);
-
-  /* Glow Effects [12-13] */
-  --theme-vintage-accent-glow: rgba(160,120,90,0.08);
-  --theme-vintage-accent-glow-strong: rgba(160,120,90,0.15);
+.btn-primary {
+  background: linear-gradient(135deg, #FF9F1C, #FFB84D);
+  color: #111;
+  border-radius: 14px;
+  padding: 14px 18px;
+  font-weight: 600;
+  border: none;
+  transition: all 0.25s ease;
 }
 
-/* ================= THEME SWITCHING LOGIC ================= */
-html.light {
-  --bg-app: var(--theme-light-bg-app);
-  --bg-surface: var(--theme-light-bg-surface);
-  --bg-card: var(--theme-light-bg-card);
-  --bg-modal: var(--theme-light-bg-modal);
-  --text-primary: var(--theme-light-text-primary);
-  --text-muted: var(--theme-light-text-muted);
-  --text-soft: var(--theme-light-text-soft);
-  --accent: var(--theme-light-accent);
-  --accent-strong: var(--theme-light-accent-strong);
-  --border: var(--theme-light-border);
-  --shadow-soft: var(--theme-light-shadow-soft);
-  --shadow-hover: var(--theme-light-shadow-hover);
-  --accent-glow: var(--theme-light-accent-glow);
-  --accent-glow-strong: var(--theme-light-accent-glow-strong);
+.btn-primary:hover {
+  box-shadow: 0 8px 20px rgba(255,159,28,0.35);
+  transform: translateY(-1px);
 }
 
-html.dark {
-  --bg-app: var(--theme-dark-bg-app);
-  --bg-surface: var(--theme-dark-bg-surface);
-  --bg-card: var(--theme-dark-bg-card);
-  --bg-modal: var(--theme-dark-bg-modal);
-  --text-primary: var(--theme-dark-text-primary);
-  --text-muted: var(--theme-dark-text-muted);
-  --text-soft: var(--theme-dark-text-soft);
-  --accent: var(--theme-dark-accent);
-  --accent-strong: var(--theme-dark-accent-strong);
-  --border: var(--theme-dark-border);
-  --shadow-soft: var(--theme-dark-shadow-soft);
-  --shadow-hover: var(--theme-dark-shadow-hover);
-  --accent-glow: var(--theme-dark-accent-glow);
-  --accent-glow-strong: var(--theme-dark-accent-glow-strong);
+.btn-secondary {
+  @apply bg-secondary text-secondary-foreground shadow-sm;
 }
 
-html.warm {
-  --bg-app: var(--theme-warm-bg-app);
-  --bg-surface: var(--theme-warm-bg-surface);
-  --bg-card: var(--theme-warm-bg-card);
-  --bg-modal: var(--theme-warm-bg-modal);
-  --text-primary: var(--theme-warm-text-primary);
-  --text-muted: var(--theme-warm-text-muted);
-  --text-soft: var(--theme-warm-text-soft);
-  --accent: var(--theme-warm-accent);
-  --accent-strong: var(--theme-warm-accent-strong);
-  --border: var(--theme-warm-border);
-  --shadow-soft: var(--theme-warm-shadow-soft);
-  --shadow-hover: var(--theme-warm-shadow-hover);
-  --accent-glow: var(--theme-warm-accent-glow);
-  --accent-glow-strong: var(--theme-warm-accent-glow-strong);
+.btn-secondary:hover {
+  background-color: hsl(var(--secondary) / 0.8);
 }
 
-html.cool {
-  --bg-app: var(--theme-cool-bg-app);
-  --bg-surface: var(--theme-cool-bg-surface);
-  --bg-card: var(--theme-cool-bg-card);
-  --bg-modal: var(--theme-cool-bg-modal);
-  --text-primary: var(--theme-cool-text-primary);
-  --text-muted: var(--theme-cool-text-muted);
-  --text-soft: var(--theme-cool-text-soft);
-  --accent: var(--theme-cool-accent);
-  --accent-strong: var(--theme-cool-accent-strong);
-  --border: var(--theme-cool-border);
-  --shadow-soft: var(--theme-cool-shadow-soft);
-  --shadow-hover: var(--theme-cool-shadow-hover);
-  --accent-glow: var(--theme-cool-accent-glow);
-  --accent-glow-strong: var(--theme-cool-accent-glow-strong);
+.btn-addon {
+  @apply bg-accent text-accent-foreground shadow-sm;
 }
 
-html.contrast {
-  --bg-app: var(--theme-contrast-bg-app);
-  --bg-surface: var(--theme-contrast-bg-surface);
-  --bg-card: var(--theme-contrast-bg-card);
-  --bg-modal: var(--theme-contrast-bg-modal);
-  --text-primary: var(--theme-contrast-text-primary);
-  --text-muted: var(--theme-contrast-text-muted);
-  --text-soft: var(--theme-contrast-text-soft);
-  --accent: var(--theme-contrast-accent);
-  --accent-strong: var(--theme-contrast-accent-strong);
-  --border: var(--theme-contrast-border);
-  --shadow-soft: var(--theme-contrast-shadow-soft);
-  --shadow-hover: var(--theme-contrast-shadow-hover);
-  --accent-glow: var(--theme-contrast-accent-glow);
-  --accent-glow-strong: var(--theme-contrast-accent-glow-strong);
+.btn-addon:hover {
+  background-color: hsl(var(--accent) / 0.8);
 }
 
-html.vintage {
-  --bg-app: var(--theme-vintage-bg-app);
-  --bg-surface: var(--theme-vintage-bg-surface);
-  --bg-card: var(--theme-vintage-bg-card);
-  --bg-modal: var(--theme-vintage-bg-modal);
-  --text-primary: var(--theme-vintage-text-primary);
-  --text-muted: var(--theme-vintage-text-muted);
-  --text-soft: var(--theme-vintage-text-soft);
-  --accent: var(--theme-vintage-accent);
-  --accent-strong: var(--theme-vintage-accent-strong);
-  --border: var(--theme-vintage-border);
-  --shadow-soft: var(--theme-vintage-shadow-soft);
-  --shadow-hover: var(--theme-vintage-shadow-hover);
-  --accent-glow: var(--theme-vintage-accent-glow);
-  --accent-glow-strong: var(--theme-vintage-accent-glow-strong);
+.btn-outline {
+  @apply border border-input hover:bg-accent hover:text-accent-foreground;
 }
-@layer utilities {
-  .bg-app { background-color: var(--bg-app); }
-  .bg-surface { background-color: var(--bg-surface); }
-  .bg-card { background-color: var(--bg-card); }
-  .bg-modal { background-color: var(--bg-modal); }
 
-  .text-text { color: var(--text-primary); }
-  .text-muted { color: var(--text-muted); }
-  .text-soft { color: var(--text-soft); }
-  .text-accent { color: var(--accent); }
+.btn-ghost {
+  @apply hover:bg-accent hover:text-accent-foreground;
+}
 
-  .border-subtle { border-color: var(--border); }
-  .aspect-square { position: relative; width: 100%; padding-bottom: 100%; }
-  .aspect-square > img, .aspect-square > * {
-    position: absolute; inset: 0; width: 100%; height: 100%;
+.btn-link {
+  @apply text-primary underline-offset-4 hover:underline;
+}
+
+/* Button sizes */
+.btn-sm {
+  @apply h-9 px-3;
+}
+
+.btn-md {
+  @apply h-10 py-2 px-4;
+}
+
+.btn-lg {
+  @apply h-11 px-8;
+}
+
+.btn-icon {
+  @apply h-10 w-10;
+}
+
+/* ================= FORM STYLES ================= */
+.form-input {
+  @apply flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.form-label {
+  @apply text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70;
+}
+
+.form-error {
+  @apply text-sm text-destructive;
+}
+
+/* ================= CARD STYLES ================= */
+.card {
+  @apply rounded-lg border bg-card text-card-foreground shadow-sm;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  transition: all 0.25s ease;
+}
+
+.card:active {
+  transform: scale(0.98);
+}
+
+.card-header {
+  @apply flex flex-col space-y-1.5 p-6;
+}
+
+.card-title {
+  @apply text-2xl font-semibold leading-none tracking-tight;
+}
+
+.card-description {
+  @apply text-sm text-muted-foreground;
+}
+
+.card-content {
+  @apply p-6 pt-0;
+}
+
+.card-footer {
+  @apply flex items-center p-6 pt-0;
+}
+
+/* ================= MODAL OVERLAY ================= */
+.modal-overlay {
+  @apply fixed inset-0 z-50 backdrop-blur-sm;
+  background-color: hsl(var(--background) / 0.8);
+}
+
+.modal-content {
+  @apply fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 sm:rounded-lg;
+}
+
+/* ================= UTILITY CLASSES ================= */
+.text-balance {
+  text-wrap: balance;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.5s ease-in-out;
+}
+
+.animate-slide-up {
+  animation: slideUp 0.5s ease-out;
+}
+
+.animate-bounce-in {
+  animation: bounceIn 0.6s ease-out;
+}
+
+.animation-delay-300 {
+  animation-delay: 0.3s;
+}
+
+.animation-delay-500 {
+  animation-delay: 0.5s;
+}
+
+.animation-delay-700 {
+  animation-delay: 0.7s;
+}
+
+.animation-delay-1000 {
+  animation-delay: 1s;
+}
+
+/* ================= PREMIUM EFFECTS ================= */
+
+/* Glass Effect - Cards & Modals */
+.glass {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.glass-light {
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.glass-dark {
+  background: rgba(18, 24, 33, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Gradient Separators */
+.separator-gradient {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.separator-gradient-dark {
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+/* Premium Badge Glow */
+.badge-glow {
+  background: rgba(255, 159, 28, 0.15);
+  color: #FF9F1C;
+  border: 1px solid rgba(255, 159, 28, 0.2);
+  box-shadow: 0 2px 8px rgba(255, 159, 28, 0.1);
+}
+
+/* ================= ANIMATIONS ================= */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bounceIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  70% {
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ================= SAFE AREA FOR MOBILE ================= */
+@supports (padding: max(0px)) {
+  .safe-area-top {
+    padding-top: max(1rem, env(safe-area-inset-top));
   }
 
-  /* Theme Utility Classes */
-  .theme-light { color-scheme: light; }
-  .theme-dark { color-scheme: dark; }
-  .theme-warm { color-scheme: light; }
-  .theme-cool { color-scheme: light; }
-  .theme-contrast { color-scheme: dark; }
-  .theme-vintage { color-scheme: light; }
-
-  /* Theme Transition Utilities */
-  .theme-transition {
-    transition: background-color 300ms ease, color 300ms ease, border-color 300ms ease, box-shadow 300ms ease;
+  .safe-area-bottom {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
   }
 
-  .theme-transition-all {
-    transition: all 300ms ease;
+  .safe-area-left {
+    padding-left: max(1rem, env(safe-area-inset-left));
   }
 
-  /* Theme Data Attributes (Alternative to classes) */
-  [data-theme="light"] { color-scheme: light; }
-  [data-theme="dark"] { color-scheme: dark; }
-  [data-theme="warm"] { color-scheme: light; }
-  [data-theme="cool"] { color-scheme: light; }
-  [data-theme="contrast"] { color-scheme: dark; }
-  [data-theme="vintage"] { color-scheme: light; }
-
-  /* Theme Preview Classes (for theme selector UI) */
-  .theme-preview-light { background: linear-gradient(135deg, #f9f6f1 0%, #f2ede7 100%); }
-  .theme-preview-dark { background: linear-gradient(135deg, #0e0e0e 0%, #141414 100%); }
-  .theme-preview-warm { background: linear-gradient(135deg, #fef7ed 0%, #fed7aa 100%); }
-  .theme-preview-cool { background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%); }
-  .theme-preview-contrast { background: linear-gradient(135deg, #000000 0%, #1a1a1a 100%); }
-  .theme-preview-vintage { background: linear-gradient(135deg, #faf7f0 0%, #f5f0e8 100%); }
-}
-@layer components {
-  .card {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-soft);
-    padding: var(--card-padding);
-    transition: transform 220ms ease, box-shadow 220ms ease, opacity 220ms ease;
+  .safe-area-right {
+    padding-right: max(1rem, env(safe-area-inset-right));
   }
-
-  .card:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--shadow-hover);
-  }
-
-  /* subtle radial glow used by product cards */
-  .glow-radial {
-    background: radial-gradient(ellipse at center, var(--accent-glow), transparent 40%);
-    border-radius: inherit;
-  }
-
-  /* glow animation */
-  @keyframes glowPulse {
-    0% { transform: scale(0.98); opacity: 0.6; }
-    50% { transform: scale(1.02); opacity: 0.9; }
-    100% { transform: scale(0.98); opacity: 0.6; }
-  }
-
-  .glow-anim { will-change: transform, opacity; }
-  .glow-anim.play { animation: glowPulse 2.2s ease-in-out infinite; }
-
-  /* compact hero layout token */
-  .page-hero {
-    padding-top: 2.25rem; padding-bottom: 2.25rem;
-  }
-
-  .hero-inner { max-width: 56rem; }
-
-  /* Skeleton tokens */
-  .skeleton-card { background: linear-gradient(90deg, rgba(255,255,255,0.02) 0%, rgba(255,255,255,0.04) 50%, rgba(255,255,255,0.02) 100%); border-radius: calc(var(--radius) - 2px); overflow: hidden; }
-  .skeleton-block { background: linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.04)); }
-
-  /* price chips */
-  .price-mrp { color: var(--text-soft); text-decoration: line-through; }
-  .price-selling { color: var(--accent); font-weight: 700; }
-  .price-discount { color: var(--success); font-weight: 600; margin-left: 6px; }
-
-  /* Typography - Premium Brand Fonts */
-  .font-heading { font-family: 'Playfair Display', serif; }
-  .font-heading-alt { font-family: 'Merriweather', serif; }
-  .font-body { font-family: 'Inter', sans-serif; }
-  .font-body-alt { font-family: 'Poppins', sans-serif; }
 }
 
-.combo-image-ratio { position: relative; width: 100%; padding-bottom: 75%; /* 4:3 aspect ratio for consistent cards */ }
-.inset-image { padding: 6px; } /* inset image so it doesn't touch edges (tighter) */
-
-/* Unified image ratio for cards (4:3) to keep layout consistent */
-.item-image-ratio { position: relative; width: 100%; padding-bottom: 75%; }
-
-/* ItemCard image glow & hover (moved from inline JSX) */
-.item-image-glow {
-  filter: brightness(0.98) saturate(1.02);
-}
-
-/* Removed image-scale hover/active transforms to keep cards visually static
-   (only keep hover shadow). */
-.card-gradient {
-  background: linear-gradient(180deg, var(--bg-card) 0%, rgba(255,255,255,0.01) 100%);
-}
-
-/* Accent tokens */
-.text-accent-strong { color: var(--accent-strong); }
-
-
-/* Respect reduced motion */
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
-}
-
-/* Navbar status dot (subtle live indicator) */
-.status-dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 999px;
-  background: var(--accent-strong);
-  box-shadow: 0 0 10px var(--accent-glow-strong);
-  transform-origin: center;
-}
-
-@keyframes statusPulse {
-  0% { transform: scale(0.9); opacity: 0.85; }
-  50% { transform: scale(1.18); opacity: 1; }
-  100% { transform: scale(0.9); opacity: 0.85; }
-}
-
-.pulse { animation: statusPulse 2.6s ease-in-out infinite; }
-
-.status-dot[title] { margin-left: 2px; }
-
-/* status states */
-.status-dot.open {
-  background: var(--success);
-  box-shadow: 0 0 12px rgba(67,160,71,0.12);
-}
-.status-dot.limited {
-  background: var(--accent-strong);
-  box-shadow: 0 0 12px rgba(250,204,21,0.12);
-  animation-duration: 2.2s;
-}
-.status-dot.closed {
-  background: rgba(154,143,134,0.45);
-  box-shadow: none;
-  animation: none;
-}
-
-/* Ensure images inside our card-ratio containers are absolutely positioned
-   and cover the container consistently (no gaps). */
-.combo-image-ratio img, .item-image-ratio img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.item-image-ratio > img,
-.combo-image-ratio > img,
-.item-image-ratio > picture,
-.combo-image-ratio > picture {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* Shimmer animation for skeleton loaders */
-@keyframes shimmer {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(100%); }
-}
-
-.animate-shimmer {
-  animation: shimmer 1.5s infinite;
-}
+/* ================= DEBUG RULE FOR DARK MODE LEAKS ================= */
+/* Uncomment the rule below to highlight potential dark mode background leaks */
+/* .dark * {
+  background-color: rgba(255, 0, 0, 0.03) !important;
+} */

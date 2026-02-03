@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 export default function GoogleCallback() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { setUser } = useAuth();
+  const { refreshCustomer } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -33,17 +33,11 @@ export default function GoogleCallback() {
         // and set the session. We'll check if the user is authenticated.
 
         // Check if user is authenticated by making a request to /api/auth/customers/me/
-        const response = await fetch('/api/auth/customers/me/', {
-          credentials: 'include',
-        });
-
-        if (response.ok) {
-          const customerData = await response.json();
-          setUser(customerData);
-          navigate('/', { replace: true });
-        } else {
+        const customerData = await refreshCustomer?.();
+        if (!customerData) {
           throw new Error('Authentication failed');
         }
+        navigate('/', { replace: true });
 
       } catch (err) {
         console.error('Google callback error:', err);
@@ -58,7 +52,7 @@ export default function GoogleCallback() {
     };
 
     handleCallback();
-  }, [searchParams, navigate, setUser]);
+  }, [searchParams, navigate, refreshCustomer]);
 
   if (loading) {
     return (

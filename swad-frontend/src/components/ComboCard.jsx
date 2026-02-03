@@ -1,13 +1,15 @@
 import { memo, useState } from "react";
 import { motion } from "framer-motion";
 import { useCart } from "../context/CartContext";
+import { useBilling } from "../store/billingStore";
 import { resolveMediaUrl } from "../utils/media";
+import { getServes, getComboLabel, getBestForText } from "../utils/comboIntelligence";
+import { generateComboAIText } from "../utils/comboAI";
 import { useEngagement } from "../hooks/useEngagement";
 import { usePersonalization } from "../hooks/usePersonalization";
-import LazyImage from "./LazyImage";
 
 /* ======================================================
-   ComboCard — Premium, Calm, Food-First (v6)
+   ComboCard — Premium Food Card (v7)
 ====================================================== */
 
 function ComboCard({
@@ -16,28 +18,19 @@ function ComboCard({
   onView,
   onRequireAuth,
   isAuthenticated = false,
-  badge = null,
   featured = false,
   size = "normal",
+  mode = "normal", // "normal" or "billing"
+  onAdd, // for billing mode
+  onRemove, // for billing mode
 }) {
-  const { cart, addCombo, incCombo } = useCart();
+  const { cart, addCombo, incCombo } = mode === "billing" ? { cart: { combos: [] }, addCombo: () => {}, incCombo: () => {} } : useCart();
+  const { quantities } = mode === "billing" ? useBilling() : { quantities: {} };
   const [pressed, setPressed] = useState(false);
-  const [bounce, setBounce] = useState(false);
+  const [localQty, setLocalQty] = useState(0);
 
   const { rating } = useEngagement(combo?.id, "combo");
-
   const { trackView, trackClick } = usePersonalization();
-
-  // Size variants
-  const sizeClasses = {
-    normal: "text-lg",
-    large: "text-xl scale-110",
-  };
-
-  const imageSizeClasses = {
-    normal: "aspect-[5/4]",
-    large: "aspect-[5/4]",
-  };
 
   if (!combo) return null;
 
@@ -47,16 +40,11 @@ function ComboCard({
   );
 
   const name = combo.name || "Tamil Breakfast Combo";
-
   const price = Number(combo.selling_price || 0);
-
-  const serves =
-    combo.serve_persons ||
-    combo.serves ||
-    combo.serving_text ||
-    null;
-
-  const total_items = Number(combo.total_items || 0);
+  const serves = getServes(combo);
+  const comboLabel = getComboLabel(serves);
+  const bestFor = getBestForText(serves);
+  const aiText = generateComboAIText(combo);
 
   const inStock =
     combo.available_quantity == null
@@ -64,25 +52,44 @@ function ComboCard({
       : Number(combo.available_quantity) > 0;
 
   const existing = cart.combos.find((c) => c.id === combo.id);
-  const qty = existing?.qty || 0;
+  const cartQty = mode === "billing" ? (quantities[combo.id] || 0) : (existing?.qty || 0);
+  const qty = cartQty > 0 ? cartQty : localQty;
 
   /* ================= ACTIONS ================= */
-  const handleAdd = (e) => {
+  const handleAdd = async (e) => {
+    console.log("ADD CLICKED", combo);
     e.stopPropagation();
-    if (!inStock) return;
+    console.log("handleAdd called for combo:", combo.name, "Current qty:", qty);
 
-    // Check authentication - show contextual sign-in if not authenticated
-    if (!isAuthenticated) {
-      onRequireAuth?.();
+    if (!inStock) {
+      console.log("Exiting early: not in stock");
       return;
     }
 
-    existing ? incCombo(combo.id) : addCombo(combo, 1);
+    if (mode === "billing") {
+      console.log("Billing mode: calling onAdd callback");
+      onAdd?.(combo);
+      // Update local qty to reflect addition
+      setLocalQty(prev => prev + 1);
+      return;
+    }
+
+    // Normal mode - allow cart operations for unauthenticated users
+    console.log("Normal mode: Adding to cart");
+    try {
+      if (existing) {
+        console.log("Incrementing existing combo:", combo.id);
+        await incCombo(combo.id);
+      } else {
+        console.log("Adding new combo:", combo.id);
+        await addCombo(combo);
+      }
+      // Update local state as optimistic update
+      setLocalQty(prev => prev + 1);
+    } catch (err) {
+      console.error("Failed to add combo:", err);
+    }
     trackClick(combo.id, "combo");
-    
-    // Trigger bounce animation
-    setBounce(true);
-    setTimeout(() => setBounce(false), 600);
   };
 
   const handleView = () => {
@@ -95,6 +102,12 @@ function ComboCard({
   };
 
   /* ================= UI ================= */
+  // Determine elevation level
+  const isSelected = mode === "billing" && qty > 0;
+  const elevationClass = isSelected 
+    ? "border-2 border-primary"
+    : "shadow-[0_6px_20px_rgba(0,0,0,0.08)]";
+
   return (
     <motion.article
       role="button"
@@ -103,88 +116,198 @@ function ComboCard({
       onKeyDown={(e) =>
         inStock && (e.key === "Enter" || e.key === " ") && handleView()
       }
-      aria-label={inStock ? `View ${name}` : `${name} - Tomorrow morning`}
+      aria-label={name}
       className={`
-        relative flex flex-col overflow-hidden
-        rounded-2xl bg-card border border-subtle
-        focus:outline-none focus:ring-2 focus:ring-accent/40
-        ${pressed ? "scale-[0.98]" : ""}
-        ${featured ? "ring-2 ring-accent/30" : ""}
-        ${size === "large" ? "transform scale-110" : ""}
+        relative flex flex-col overflow-hidden group
+        rounded-[28px]
+        bg-card/80 backdrop-blur-xl
+        ${elevationClass}
+        ${pressed ? "scale-[0.97]" : ""}
         ${!inStock ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}
+        transition-all duration-300 ease-out
       `}
-      whileHover={inStock ? { y: -4, scale: size === "large" ? 1.02 : 1.02 } : {}}
-      transition={{ type: "spring", stiffness: 200, damping: 26 }}
+      whileHover={inStock ? { y: -6 } : {}}
+      whileTap={inStock ? { scale: 1.02, y: -2 } : {}}
+      transition={{ type: "spring", stiffness: 300, damping: 25 }}
     >
-      {/* ================= IMAGE (HERO) ================= */}
-      <div className={`relative ${imageSizeClasses[size]} bg-surface overflow-hidden`}>
+      <div className="relative aspect-[4/3] overflow-hidden bg-surface rounded-t-[28px]">
         {image ? (
           <>
             <img
               src={image}
               alt={name}
-              className="w-full h-full object-cover object-center filter brightness-110 contrast-105"
+              className="
+                w-full h-full object-cover object-center
+                scale-[1.04]
+                brightness-105 contrast-110 saturate-90
+                transition-transform duration-700 ease-out
+                group-hover:scale-[1.08]
+              "
               loading="lazy"
             />
-            {/* Premium Lighting Layer - Top Light */}
-            <div className="absolute inset-0 bg-gradient-to-b from-white/10 via-transparent to-transparent pointer-events-none" />
-            
-            {/* Premium Lighting Layer - Bottom Shadow */}
-            <div className="absolute inset-0 bg-gradient-to-b from-transparent to-black/25 pointer-events-none" />
-            
-            {/* Vignette Effect */}
-            <div className="absolute inset-0 pointer-events-none" style={{
-              background: 'radial-gradient(ellipse at center, transparent 0%, rgba(0,0,0,0.15) 100%)'
-            }} />
+
+            {/* DOMINANT BADGE - Priority: Most Ordered > Fresh Today */}
+            {featured ? (
+              // Most Ordered - Strong badge
+              <div className="absolute top-3 right-3 px-4 py-2 rounded-full text-sm font-bold bg-gradient-to-r from-orange-500 to-red-500 text-white shadow-lg border-2 border-white/20">
+                Most Ordered
+              </div>
+            ) : (
+              // Fresh Today - Soft badge
+              <div className="absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-medium bg-white/60 backdrop-blur text-primary/80 border border-white/50 shadow-sm">
+                Fresh Today
+              </div>
+            )}
+
+            {/* COMBO LABEL - Now a subtle chip in meta section (not a badge) */}
+            {/* Moved to meta icons section below */}
+
+            {/* TOP SOFT LIGHT */}
+            <div className="absolute inset-0 bg-gradient-to-b from-white/20 dark:from-white/10 via-transparent to-transparent" />
+
+            {/* BOTTOM CINEMATIC GRADIENT */}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/40 dark:from-black/60 via-black/10 dark:via-black/20 to-transparent" />
+
+            {/* CINEMATIC VIGNETTE */}
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  "radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.35) 100%)",
+              }}
+            />
+
+            {/* MICRO STEAM GLOW */}
+            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-40 h-20 blur-2xl opacity-30 bg-orange-400 rounded-full" />
+
+            {/* SOFT IMAGE FRAME */}
+            <div className="absolute inset-0 ring-1 ring-white/10 rounded-[24px]" />
+
+            {/* FRESHNESS TIMESTAMP */}
+            <div className="absolute bottom-3 left-3 right-3 text-xs font-medium text-white/90">
+              Today's batch • Steamed at 6:30 AM
+            </div>
+
+            {/* QUANTITY CHIP - Only in billing mode */}
+            {mode === "billing" && qty > 0 && (
+              <motion.div
+                initial={{ scale: 0, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0, opacity: 0 }}
+                className="absolute top-3 right-3 w-8 h-8 bg-white/20 backdrop-blur-md border-2 border-primary rounded-full flex items-center justify-center shadow-lg"
+                transition={{ type: "spring", stiffness: 300, damping: 25 }}
+              >
+                <span className="text-primary font-bold text-sm">
+                  {qty}
+                </span>
+              </motion.div>
+            )}
           </>
         ) : (
-          <div className="h-full flex items-center justify-center text-xs text-muted">
+          <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
             Image coming soon
           </div>
         )}
       </div>
 
       {/* ================= CONTENT ================= */}
-      <div className="p-4 flex flex-col flex-1">
-        {/* COMBO NAME */}
-        <h3 className={`${size === "large" ? "text-xl" : "text-lg"} font-bold leading-snug line-clamp-2 mb-3`}>
+      <div className="px-7 pt-6 pb-8 flex flex-col flex-1">
+        {/* TITLE */}
+        <h3 className="text-[17px] font-semibold tracking-tight leading-tight line-clamp-2 mb-1 text-foreground">
           {name}
         </h3>
 
-        {/* PRICE */}
-        <div className={`${size === "large" ? "text-2xl" : "text-xl"} font-bold text-accent mb-2`}>
-          ₹{price.toFixed(0)}
+        {/* META ICONS */}
+        <div className="flex items-center gap-3 text-xs text-muted-foreground/70 leading-none mt-1">
+          {serves !== null && (
+            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              🍽 <span className="font-medium">Serves {serves}</span>
+            </span>
+          )}
+          {comboLabel && (
+            <span className="px-2 py-0.5 text-[10px] font-semibold bg-primary/10 text-primary rounded-full">
+              {comboLabel}
+            </span>
+          )}
+          <span title="15 min prep">⏱</span>
+          <span title="Fresh today">🔥</span>
         </div>
 
-        {/* SERVES COUNT */}
-        {serves && (
-          <div className="text-sm text-muted font-medium mb-4">
-            Serves {serves}
+        <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2 mb-2">
+          {aiText}
+        </p>
+
+        {bestFor && (
+          <div className="text-xs text-muted-foreground mt-1">
+            {bestFor}
           </div>
         )}
 
-        {/* CTA BUTTON */}
-        <div className="mt-auto">
+        <div className="h-px bg-gradient-to-r from-transparent via-border/40 to-transparent my-4" />
+
+        <div className="flex items-baseline gap-2">
+          <span className="text-2xl font-bold text-foreground">₹{price}</span>
+          <span className="text-xs text-muted-foreground">per box</span>
+        </div>
+
+        {/* CTA */}
+        <div className="mt-auto space-y-3">
           {inStock ? (
             <motion.button
               onClick={handleAdd}
               className="
-                w-full py-3 px-4 rounded-xl text-sm font-semibold
-                bg-accent text-black
-                hover:bg-accent/90
+                w-full py-4 rounded-2xl
+                text-sm font-bold uppercase tracking-wider
+                bg-gradient-to-r from-primary to-primary/80 text-primary-foreground
+                shadow-[0_12px_35px_rgba(59,130,246,0.45)]
+                hover:shadow-[0_18px_45px_rgba(59,130,246,0.6)]
+                hover:from-primary hover:to-primary/70
+                focus:outline-none focus:ring-2 focus:ring-primary/40
+                border-2 border-primary
+                active:scale-[0.96]
                 transition-all duration-200
-                focus:outline-none focus:ring-2 focus:ring-accent/40
+                flex items-center justify-center gap-2
               "
-              animate={bounce ? { scale: [1, 1.05, 0.98, 1] } : { scale: 1 }}
-              transition={{ duration: 0.4, ease: "easeOut" }}
+              whileTap={{ 
+                scale: 0.92,
+                transition: { duration: 0.1 }
+              }}
+              onTouchStart={() => {
+                if (navigator.vibrate) {
+                  navigator.vibrate(50);
+                }
+              }}
             >
-              {qty > 0 ? `Add More (${qty})` : "Add Breakfast"}
+              {qty > 0 ? (
+                <>
+                  <span>✓ IN CART</span>
+                  <span className="px-2 py-0.5 bg-primary-foreground/20 rounded-full text-xs font-bold">
+                    {qty}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span>🛒</span>
+                  <span>ADD TO CART</span>
+                </>
+              )}
             </motion.button>
           ) : (
-            <div className="w-full py-3 px-4 rounded-xl text-sm font-semibold bg-muted text-muted-foreground text-center">
-              Tomorrow morning
+            <div className="
+              w-full py-4 rounded-2xl
+              text-sm font-bold uppercase tracking-wider
+              bg-surface text-muted-foreground
+              text-center border-2 border-border
+              cursor-not-allowed opacity-60
+            ">
+              Unavailable Today
             </div>
           )}
+        </div>
+
+        {/* TRUST LINE */}
+        <div className="text-[11px] text-muted-foreground mt-3">
+          No additives · Same recipe daily
         </div>
       </div>
     </motion.article>

@@ -5,6 +5,8 @@
     "tailwindcss": "^4.1.18"
   },
   "dependencies": {
-    "canvas-confetti": "^1.9.4"
+    "axios": "^1.13.3",
+    "canvas-confetti": "^1.9.4",
+    "react-helmet-async": "^2.0.5"
   }
 }

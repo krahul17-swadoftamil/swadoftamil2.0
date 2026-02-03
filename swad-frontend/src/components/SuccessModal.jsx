@@ -25,7 +25,7 @@ export default function SuccessModal({ open, order, onClose }) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-60 bg-black/50 flex items-center justify-center"
+          className="fixed inset-0 z-60 bg-black/40 flex items-center justify-center"
           onClick={onClose}
         >
           <motion.div
@@ -38,14 +38,14 @@ export default function SuccessModal({ open, order, onClose }) {
               scale: { type: "spring", damping: 20, stiffness: 200 }
             }}
             onClick={(e) => e.stopPropagation()}
-            className="bg-card p-6 rounded-2xl max-w-sm w-full text-center"
+            className="bg-white/95 border border-amber-100/70 p-6 rounded-3xl max-w-sm w-full text-center shadow-2xl shadow-amber-500/10"
           >
-        <div className="text-4xl mb-2">✅</div>
-        <h2 className="text-lg font-semibold">Order placed</h2>
-        <p className="text-sm text-muted mt-2">Thank you — your order is received.</p>
+        <div className="text-4xl mb-2">✓</div>
+        <h2 className="text-lg font-heading font-semibold">Order placed</h2>
+        <p className="text-sm text-muted-foreground mt-2">Thank you — your order is received.</p>
 
         {orderNumber && (
-          <div className="mt-3 font-mono text-sm bg-surface p-2 rounded">{orderNumber}</div>
+          <div className="mt-3 font-mono text-sm bg-amber-50 p-2 rounded">{orderNumber}</div>
         )}
 
         <div className="mt-4 flex gap-2">
@@ -54,7 +54,7 @@ export default function SuccessModal({ open, order, onClose }) {
               onClose?.();
               navigate("/");
             }}
-            className="flex-1 py-2 rounded-lg border border-subtle"
+            className="flex-1 py-2 rounded-xl border border-amber-200 text-amber-800 hover:bg-amber-50"
           >
             Back to home
           </button>
@@ -65,7 +65,7 @@ export default function SuccessModal({ open, order, onClose }) {
                 onClose?.();
                 navigate(`/order/${id}`);
               }}
-              className="flex-1 py-2 rounded-lg bg-accent text-black font-semibold"
+              className="flex-1 py-2 rounded-xl bg-gradient-to-r from-amber-700 to-orange-700 text-white font-semibold"
             >
               View order
             </button>

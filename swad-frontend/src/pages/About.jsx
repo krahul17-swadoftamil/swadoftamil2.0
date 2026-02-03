@@ -1,18 +1,11 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
-
-/* ================= SUPPRESS FRAMER MOTION WARNING ================= */
-const originalWarn = console.warn;
-console.warn = (...args) => {
-  if (args[0]?.includes?.("You have Reduced Motion enabled")) {
-    return; // Suppress this specific warning
-  }
-  originalWarn(...args);
-};
+import { Helmet } from "react-helmet-async";
 
 /* ======================================================
-   ABOUT — SWAD OF TAMIL (PREMIUM + TRUST + CTA)
+   ABOUT — SWAD OF TAMIL
+   Calm • Authentic • Disciplined
 ====================================================== */
 
 export default function About() {
@@ -21,90 +14,91 @@ export default function About() {
 
   /* ================= SCROLL CTA ================= */
   useEffect(() => {
-    const onScroll = () => {
-      setShowCTA(window.scrollY > 500);
-    };
+    const onScroll = () => setShowCTA(window.scrollY > 520);
     window.addEventListener("scroll", onScroll);
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   const fadeUp = {
-    hidden: { opacity: 0, y: reduceMotion ? 0 : 28 },
+    hidden: { opacity: 0, y: reduceMotion ? 0 : 24 },
     visible: {
       opacity: 1,
       y: 0,
       transition: reduceMotion
         ? { duration: 0 }
-        : { duration: 0.7, ease: "easeOut" },
+        : { duration: 0.6, ease: "easeOut" },
     },
   };
 
-  const glow =
-    "transition-all duration-300 hover:shadow-[0_0_40px_rgba(255,170,70,0.35)] hover:-translate-y-1";
-
   return (
     <>
-      {/* ================= SEO ================= */}
-      <title>About Swad of Tamil | Authentic Tamil Breakfast</title>
-      <meta
-        name="description"
-        content="Authentic Tamil breakfast rooted in Ayurveda-inspired food wisdom. Fresh idli, sambar, chutneys — prepared daily in Chandigarh."
-      />
+      <Helmet>
+        <title>About Swad of Tamil | Authentic Tamil Breakfast</title>
+        <meta
+          name="description"
+          content="Swad of Tamil serves authentic Tamil breakfast rooted in traditional food wisdom. Fresh idli, sambar, and chutneys prepared daily in Chandigarh."
+        />
+      </Helmet>
 
-      <div className="min-h-screen bg-gradient-to-br from-neutral-950 via-black to-neutral-900 text-white">
+      <div className="min-h-screen bg-background text-foreground">
 
-        {/* ================= HERO ================= */}
-        <section className="relative px-6 pt-28 pb-24 text-center overflow-hidden">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,186,73,0.15),transparent_65%)]" />
+        {/* =================================================
+            HERO / ORIGIN
+        ================================================= */}
+        <section className="relative px-6 pt-28 pb-24 text-center">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,180,90,0.12),transparent_65%)] dark:bg-[radial-gradient(circle_at_top,rgba(255,180,90,0.06),transparent_65%)]" />
 
           <motion.div
+            variants={fadeUp}
             initial="hidden"
             whileInView="visible"
             viewport={{ once: true }}
-            variants={fadeUp}
             className="relative max-w-3xl mx-auto"
           >
-            <p className="uppercase tracking-[0.35em] text-xs text-amber-400 mb-4">
+            <p className="text-xs tracking-[0.3em] uppercase text-amber-400 dark:text-amber-300 mb-4">
               Swad of Tamil
             </p>
 
             <h1 className="text-4xl md:text-5xl font-semibold leading-tight">
-              Ancient Tamil food,
+              Tamil breakfast,
               <br />
-              <span className="bg-gradient-to-r from-amber-400 to-orange-500 bg-clip-text text-transparent">
-                served with modern discipline
+              <span className="text-amber-400 dark:text-amber-300">
+                done the right way
               </span>
             </h1>
 
-            <p className="mt-6 text-sm md:text-base text-neutral-400 leading-relaxed">
-              Calm, nourishing breakfast rooted in Tamil tradition —  
-              prepared daily, without shortcuts or noise.
+            <p className="mt-6 text-sm md:text-base text-muted-foreground leading-relaxed">
+              Swad of Tamil was born from a simple need —  
+              to eat calm, home-style Tamil breakfast in a fast, noisy world.
+              No shortcuts. No exaggeration. Just food done with discipline.
             </p>
 
-            <div className="mt-10 flex flex-wrap justify-center gap-4">
+            <div className="mt-12 flex flex-wrap justify-center gap-4">
               <Link
                 to="/"
-                className="px-8 py-3 rounded-full bg-accent text-black font-semibold"
+                className="px-8 py-3 rounded-full bg-amber-400 dark:bg-amber-500 text-black dark:text-black font-semibold hover:bg-amber-500 dark:hover:bg-amber-600 transition-colors"
               >
                 Order Breakfast →
               </Link>
               <Link
                 to="/snacks"
-                className="px-8 py-3 rounded-full bg-white/10 text-white"
+                className="px-8 py-3 rounded-full border border-border text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
               >
-                Explore Snacks
+                View Menu
               </Link>
             </div>
           </motion.div>
         </section>
 
-        {/* ================= MINI COMBOS ================= */}
+        {/* =================================================
+            CORE OFFERINGS
+        ================================================= */}
         <section className="px-6">
           <div className="max-w-6xl mx-auto grid sm:grid-cols-3 gap-6">
             {[
-              ["🍽️ Solo Idli Box", "Light, calming start"],
-              ["👫 Duet Idli Box", "Perfectly balanced for two"],
-              ["👨‍👩‍👧‍👦 Family Box", "Shared comfort"],
+              ["Solo Box", "Light, focused start"],
+              ["Sharing Box", "Balanced for two"],
+              ["Family Box", "Comfort in quantity"],
             ].map(([title, desc]) => (
               <motion.div
                 key={title}
@@ -112,19 +106,18 @@ export default function About() {
                 initial="hidden"
                 whileInView="visible"
                 viewport={{ once: true }}
-                className={`rounded-2xl p-6 bg-white/5 border border-white/10 ${glow}`}
+                className="rounded-2xl p-6 bg-card border border-border"
               >
-                <h3 className="font-medium mb-2">{title}</h3>
-                <p className="text-sm text-neutral-400 mb-4">{desc}</p>
-                <Link to="/" className="text-sm text-accent underline">
-                  View combo →
-                </Link>
+                <h3 className="font-medium mb-2 text-card-foreground">{title}</h3>
+                <p className="text-sm text-muted-foreground">{desc}</p>
               </motion.div>
             ))}
           </div>
         </section>
 
-        {/* ================= AYURVEDA PHILOSOPHY ================= */}
+        {/* =================================================
+            FOOD PHILOSOPHY
+        ================================================= */}
         <section className="px-6 mt-28 text-center">
           <motion.div
             variants={fadeUp}
@@ -133,45 +126,49 @@ export default function About() {
             viewport={{ once: true }}
             className="max-w-3xl mx-auto"
           >
-            <h2 className="text-2xl font-semibold mb-6">
+            <h2 className="text-2xl font-semibold mb-6 text-foreground">
               Food wisdom, not food trends
             </h2>
-            <p className="text-sm text-neutral-400 leading-relaxed">
-              Tamil breakfast follows principles similar to Ayurveda —
-              light in the morning, fermented for digestion, warm for balance.
-              Idli is <strong>laghu</strong> (light), sambar is grounding,
-              chutneys complete the taste and nourishment.
+
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Traditional Tamil breakfast follows natural balance —
+              fermented, warm, light in the morning, and deeply satisfying.
+              Idli supports digestion, sambar grounds the body,
+              chutneys complete taste and nourishment.
             </p>
 
-            <div className="mt-8 flex flex-wrap justify-center gap-3 text-xs">
+            <div className="mt-8 flex flex-wrap justify-center gap-2 text-xs">
               {[
-                "🌿 Easy to digest",
-                "🔥 Warm & grounding",
-                "⚖️ Balanced taste",
-              ].map((t) => (
+                "Easy to digest",
+                "Naturally fermented",
+                "Warm & grounding",
+                "Balanced flavours",
+              ].map((label) => (
                 <span
-                  key={t}
-                  className="px-4 py-2 rounded-full border border-white/10 bg-white/5"
+                  key={label}
+                  className="px-4 py-2 rounded-full border border-border bg-card text-card-foreground"
                 >
-                  {t}
+                  {label}
                 </span>
               ))}
             </div>
           </motion.div>
         </section>
 
-        {/* ================= TESTIMONIALS ================= */}
+        {/* =================================================
+            SOCIAL PROOF
+        ================================================= */}
         <section className="px-6 mt-28">
           <div className="max-w-5xl mx-auto">
-            <h2 className="text-2xl font-semibold text-center mb-12">
-              What customers say
+            <h2 className="text-2xl font-semibold text-center mb-12 text-foreground">
+              What people say
             </h2>
 
             <div className="grid md:grid-cols-3 gap-6">
               {[
-                ["“Feels like home food.”", "— PGI Staff"],
-                ["“Light breakfast, no heaviness.”", "— Morning Walker"],
-                ["“Consistent taste every day.”", "— Regular Customer"],
+                ["Feels like proper home food.", "PGI staff"],
+                ["Light breakfast, no heaviness.", "Morning walker"],
+                ["Same taste, every visit.", "Regular customer"],
               ].map(([quote, author]) => (
                 <motion.div
                   key={author}
@@ -179,59 +176,69 @@ export default function About() {
                   initial="hidden"
                   whileInView="visible"
                   viewport={{ once: true }}
-                  className={`rounded-2xl p-6 bg-white/5 border border-white/10 ${glow}`}
+                  className="rounded-2xl p-6 bg-card border border-border"
                 >
-                  <p className="text-sm italic text-neutral-300 mb-3">
-                    {quote}
+                  <p className="text-sm italic text-card-foreground mb-3">
+                    "{quote}"
                   </p>
-                  <p className="text-xs text-neutral-400">{author}</p>
+                  <p className="text-xs text-muted-foreground">— {author}</p>
                 </motion.div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* ================= LOCATION & TIMINGS ================= */}
+        {/* =================================================
+            LOCATION & TIMING
+        ================================================= */}
         <section className="px-6 mt-28 text-center">
           <div className="max-w-3xl mx-auto">
-            <h2 className="text-2xl font-semibold mb-6">
-              Where & when to find us
+            <h2 className="text-2xl font-semibold mb-6 text-foreground">
+              Where & when
             </h2>
 
-            <p className="text-sm text-neutral-400 mb-4">
-              📍 Sector 23C, Chandigarh  
+            <p className="text-sm text-muted-foreground">
+              📍 Sector 23C, Chandigarh
               <br />
-              ⏰ Morning breakfast hours: <strong>6:30 AM – 11:30 AM</strong>
+              ⏰ Breakfast only: <strong>6:30 AM – 11:30 AM</strong>
             </p>
 
-            <p className="text-xs text-neutral-500">
-              Limited batches · Fresh preparation · Morning only
+            <p className="mt-2 text-xs text-muted-foreground">
+              Limited batches · Fresh preparation · Morning discipline
             </p>
           </div>
         </section>
 
-        {/* ================= FINAL CTA ================= */}
+        {/* =================================================
+            FINAL CTA
+        ================================================= */}
         <section className="px-6 mt-32 pb-24 text-center">
           <Link
             to="/"
-            className="inline-block px-10 py-4 rounded-full bg-accent text-black font-semibold text-lg"
+            className="inline-block px-10 py-4 rounded-full bg-amber-400 dark:bg-amber-500 text-black dark:text-black font-semibold text-lg hover:bg-amber-500 dark:hover:bg-amber-600 transition-colors"
           >
             Experience Swad of Tamil →
           </Link>
         </section>
 
-        {/* ================= FOOTER ================= */}
-        <footer className="pb-10 text-center text-xs text-neutral-500">
+        {/* =================================================
+            FOOTER
+        ================================================= */}
+        <footer className="pb-10 text-center text-xs text-muted-foreground">
           <p>© {new Date().getFullYear()} Swad of Tamil</p>
-          <p className="mt-1">Authentic • Hygienic • Disciplined</p>
+          <p className="mt-1">
+            Authentic • Hygienic • Disciplined
+          </p>
         </footer>
 
-        {/* ================= SCROLL CTA ================= */}
+        {/* =================================================
+            FLOATING CTA
+        ================================================= */}
         {showCTA && (
           <div className="fixed bottom-4 inset-x-0 z-50 flex justify-center">
             <Link
               to="/"
-              className="px-6 py-3 rounded-full bg-accent text-black font-semibold shadow-lg"
+              className="px-6 py-3 rounded-full bg-amber-400 dark:bg-amber-500 text-black dark:text-black font-semibold shadow-lg hover:bg-amber-500 dark:hover:bg-amber-600 transition-colors"
             >
               Order Breakfast →
             </Link>

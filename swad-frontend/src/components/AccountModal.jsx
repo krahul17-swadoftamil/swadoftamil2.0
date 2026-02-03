@@ -4,126 +4,90 @@ import { useAuth } from "../context/AuthContext";
 import GoogleSignInButton from "./GoogleSignInButton";
 
 /* ======================================================
-   AccountModal — FIXED
-   • Controlled by `open`
-   • Auto-unmounts on success
-   • No zombie overlays
+   AccountModal — CLEAN & DEDUPED
 ====================================================== */
 
-export default function AccountModal({ open, onClose, onSuccess }) {
-  const { sendOTP, login, completeProfile, firebaseLogin } = useAuth();
+const STEPS = {
+  PHONE: "phone",
+  OTP: "otp",
+  PROFILE: "profile",
+};
 
-  const [step, setStep] = useState("phone");
+export default function AccountModal({ open, onClose, onSuccess }) {
+  const { sendOTP, login, completeProfile } = useAuth();
+
+  const [step, setStep] = useState(STEPS.PHONE);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const isDev = Boolean(import.meta.env.DEV);
 
   const [phone, setPhone] = useState("");
-  const [otp, setOtp] = useState("");
+  const [enteredOtp, setEnteredOtp] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
 
-  /* ================= RESET ON OPEN ================= */
+  /* ================= RESET ================= */
   useEffect(() => {
-    if (open) {
-      setStep("phone");
-      setLoading(false);
-      setError(null);
-      setPhone("");
-      setOtp("");
-      setName("");
-      setEmail("");
-      setRememberMe(false);
-    }
+    if (!open) return;
+    setStep(STEPS.PHONE);
+    setError(null);
+    setPhone("");
+    setEnteredOtp("");
+    setName("");
+    setEmail("");
+    setRememberMe(false);
   }, [open]);
 
-  /* 🚨 HARD STOP — THIS WAS MISSING */
-  // if (!open) return null; // Commented out for AnimatePresence
-
-  /* ================= SEND OTP ================= */
-  const sendOtpHandler = async () => {
-    if (phone.length !== 10) {
-      setError("Enter valid 10-digit number");
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
+  /* ================= HELPERS ================= */
+  const run = async (fn) => {
     try {
-      const res = await sendOTP(phone);
-      if (res?.otp) setOtp(res.otp);
-      setStep("otp");
+      setLoading(true);
+      setError(null);
+      await fn();
     } catch (e) {
-      setError(e?.message || "OTP failed");
+      setError(e?.message || "Something went wrong");
     } finally {
       setLoading(false);
     }
   };
 
-  /* ================= VERIFY OTP ================= */
-  const verifyOtpHandler = async () => {
-    if (otp.length !== 4) {
-      setError("Enter 4-digit OTP");
-      return;
-    }
+  /* ================= ACTIONS ================= */
+  const sendOtpHandler = () =>
+    run(async () => {
+      if (phone.length !== 10) throw new Error("Enter valid 10-digit number");
+      await sendOTP(phone);
+      setStep(STEPS.OTP);
+    });
 
-    setLoading(true);
-    setError(null);
+  const verifyOtpHandler = () =>
+    run(async () => {
+      const validLength = isDev
+        ? enteredOtp.length === 4 || enteredOtp.length === 6
+        : enteredOtp.length === 6;
+      if (!validLength) throw new Error("Enter 6-digit OTP");
 
-    try {
-      const res = await login(phone, otp);
-      const isNew = res.isNew || res.is_new_customer;
+      const res = await login(phone, enteredOtp, rememberMe);
 
+      const isNew = res.is_new_customer || res.isNew;
       if (isNew) {
-        setStep("profile");
-      } else {
-        onSuccess?.(res.customer);
-        onClose(); // ✅ CLOSE IMMEDIATELY
+        setStep(STEPS.PROFILE);
+        return;
       }
-    } catch (e) {
-      setError("Invalid OTP");
-      setOtp("");
-    } finally {
-      setLoading(false);
-    }
-  };
 
-  /* ================= SAVE PROFILE ================= */
-  const saveProfileHandler = async () => {
-    if (!name.trim()) {
-      setError("Name required");
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      const res = await completeProfile(phone, name.trim(), email.trim() || null);
       onSuccess?.(res.customer);
-      onClose(); // ✅ CLOSE IMMEDIATELY
-    } catch (e) {
-      setError("Profile save failed");
-    } finally {
-      setLoading(false);
-    }
-  };
+      onClose();
+    });
 
-  /* ================= GOOGLE ================= */
-  const googleHandler = async (cred) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await googleLogin(cred);
+  const saveProfileHandler = () =>
+    run(async () => {
+      if (!name.trim()) throw new Error("Name required");
+
+      const res = await completeProfile(name.trim(), email.trim() || null);
+
       onSuccess?.(res.customer);
-      onClose(); // ✅ CLOSE
-    } catch {
-      setError("Google login failed");
-    } finally {
-      setLoading(false);
-    }
-  };
+      onClose();
+    });
 
   /* ======================================================
      RENDER
@@ -132,151 +96,155 @@ export default function AccountModal({ open, onClose, onSuccess }) {
     <AnimatePresence>
       {open && (
         <motion.div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xl"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-50 bg-black/60 flex items-end md:items-center justify-center"
           onClick={onClose}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            transition={{ 
-              duration: 0.3, 
-              ease: "easeOut",
-              scale: { type: "spring", damping: 25, stiffness: 300 }
-            }}
-            className="relative w-full max-w-md bg-card rounded-t-2xl md:rounded-2xl p-6 shadow-xl"
+            className="relative w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-6 sm:p-8 bg-white/95 dark:bg-slate-950/95 border border-amber-200/50 dark:border-amber-500/20 shadow-2xl overflow-hidden"
+            initial={{ scale: 0.96, y: 30, opacity: 0 }}
+            animate={{ scale: 1, y: 0, opacity: 1 }}
+            exit={{ scale: 0.96, y: 30, opacity: 0 }}
             onClick={(e) => e.stopPropagation()}
           >
-        {/* CLOSE */}
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 text-muted hover:text-foreground"
-        >
-          ✕
-        </button>
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(251,191,36,0.2),_transparent_55%)] pointer-events-none" />
+            <button
+              onClick={onClose}
+              className="absolute top-4 right-4 h-9 w-9 rounded-full border border-amber-200 bg-white text-amber-700 hover:bg-amber-50"
+            >
+              X
+            </button>
 
-        <>
-        {/* ================= PHONE ================= */}
-        {step === "phone" && (
-          <>
-            <h2 className="text-2xl font-bold mb-2 font-heading">Get Started</h2>
-            <p className="text-sm text-muted mb-6">
-              Sign in with Google or verify your mobile number
-            </p>
-
-            <GoogleSignInButton
-              className="w-full mb-4"
-              rememberMe={rememberMe}
-            />
-
-            <div className="flex items-center mb-4">
-              <input
-                type="checkbox"
-                id="rememberMe"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                className="mr-2"
-              />
-              <label htmlFor="rememberMe" className="text-sm text-muted">
-                Remember me for 30 days
-              </label>
-            </div>
-
-            <div className="relative mb-4">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t" />
+            <div className="relative space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.25em] text-amber-600 font-semibold">
+                    Account access
+                  </p>
+                  <h2 className="text-2xl font-heading font-semibold text-foreground">
+                    {step === STEPS.PHONE && "Sign in or create account"}
+                    {step === STEPS.OTP && "Verify your OTP"}
+                    {step === STEPS.PROFILE && "Finish your profile"}
+                  </h2>
+                </div>
+                <div className="text-xs font-semibold text-amber-600">
+                  {step === STEPS.PHONE && "1 / 3"}
+                  {step === STEPS.OTP && "2 / 3"}
+                  {step === STEPS.PROFILE && "3 / 3"}
+                </div>
               </div>
-              <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-card px-2 text-muted">Or</span>
-              </div>
+
+              {step === STEPS.PHONE && (
+                <div className="space-y-4">
+                  <GoogleSignInButton
+                    rememberMe={rememberMe}
+                    onSuccess={() => {
+                      onSuccess?.();
+                      onClose();
+                    }}
+                    onError={setError}
+                  />
+
+                  <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                    />
+                    Remember me for 30 days
+                  </label>
+
+                  <div>
+                    <label className="text-sm font-semibold text-foreground">Mobile number</label>
+                    <input
+                      value={phone}
+                      onChange={(e) =>
+                        setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
+                      }
+                      className="mt-2 w-full px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/60 dark:border-amber-500/20 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                      placeholder="10-digit number"
+                      autoFocus
+                    />
+                  </div>
+
+                  {error && <p className="text-rose-500 text-sm">{error}</p>}
+
+                  <button
+                    onClick={sendOtpHandler}
+                    disabled={loading || phone.length !== 10}
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-700 to-orange-700 text-white font-semibold disabled:opacity-50"
+                  >
+                    Send OTP
+                  </button>
+                </div>
+              )}
+
+              {step === STEPS.OTP && (
+                <div className="space-y-4">
+                  <input
+                    value={enteredOtp}
+                    onChange={(e) =>
+                      setEnteredOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                    className="w-full px-4 py-3 text-center text-2xl tracking-[0.3em] rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/60 dark:border-amber-500/20 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                    placeholder={isDev ? "1234 or 6-digit OTP" : "6-digit OTP"}
+                    autoFocus
+                  />
+
+                  {error && <p className="text-rose-500 text-sm">{error}</p>}
+
+                  <button
+                    onClick={verifyOtpHandler}
+                    disabled={loading}
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-700 to-orange-700 text-white font-semibold disabled:opacity-50"
+                  >
+                    Verify OTP
+                  </button>
+
+                  <button
+                    onClick={() => setStep(STEPS.PHONE)}
+                    className="w-full text-sm text-muted-foreground hover:text-foreground"
+                  >
+                    Change mobile number
+                  </button>
+                </div>
+              )}
+
+              {step === STEPS.PROFILE && (
+                <div className="space-y-4">
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/60 dark:border-amber-500/20 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                    placeholder="Full Name"
+                    autoFocus
+                  />
+
+                  <input
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/60 dark:border-amber-500/20 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+                    placeholder="Email (optional)"
+                    type="email"
+                  />
+
+                  {error && <p className="text-rose-500 text-sm">{error}</p>}
+
+                  <button
+                    onClick={saveProfileHandler}
+                    disabled={loading || !name.trim()}
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-700 to-orange-700 text-white font-semibold disabled:opacity-50"
+                  >
+                    Continue
+                  </button>
+                </div>
+              )}
             </div>
-
-            <input
-              value={phone}
-              onChange={(e) =>
-                setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
-              }
-              className="w-full px-4 py-3 rounded-xl bg-surface border"
-              placeholder="10-digit number"
-              autoFocus
-            />
-
-            {error && <p className="text-red-400 mt-3">{error}</p>}
-
-            <button
-              onClick={sendOtpHandler}
-              disabled={loading || phone.length !== 10}
-              className="mt-4 w-full py-3 rounded-xl bg-accent text-black font-semibold"
-            >
-              Send OTP
-            </button>
-          </>
-        )}
-
-        {/* ================= OTP ================= */}
-        {step === "otp" && (
-          <>
-            <h2 className="text-2xl font-bold mb-2 font-heading">Verify OTP</h2>
-            <input
-              value={otp}
-              onChange={(e) =>
-                setOtp(e.target.value.replace(/\D/g, "").slice(0, 4))
-              }
-              className="w-full px-4 py-3 rounded-xl bg-surface border text-center text-2xl tracking-widest"
-              autoFocus
-            />
-
-            {error && <p className="text-red-400 mt-3">{error}</p>}
-
-            <button
-              onClick={verifyOtpHandler}
-              disabled={loading || otp.length !== 4}
-              className="mt-4 w-full py-3 rounded-xl bg-accent text-black font-semibold"
-            >
-              Verify
-            </button>
-          </>
-        )}
-
-        {/* ================= PROFILE ================= */}
-        {step === "profile" && (
-          <>
-            <h2 className="text-2xl font-bold mb-2 font-heading">Welcome 👋</h2>
-
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full px-4 py-3 rounded-xl bg-surface border mb-3"
-              placeholder="Full Name"
-              autoFocus
-            />
-
-            <input
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-3 rounded-xl bg-surface border"
-              placeholder="Email (optional)"
-            />
-
-            {error && <p className="text-red-400 mt-3">{error}</p>}
-
-            <button
-              onClick={saveProfileHandler}
-              disabled={loading || !name.trim()}
-              className="mt-4 w-full py-3 rounded-xl bg-accent text-black font-semibold"
-            >
-              Continue
-            </button>
-          </>
-        )}
-        </>
+          </motion.div>
         </motion.div>
-      </motion.div>
-    )}
+      )}
     </AnimatePresence>
   );
 }

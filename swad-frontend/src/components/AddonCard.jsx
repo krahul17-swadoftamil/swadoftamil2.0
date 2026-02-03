@@ -86,7 +86,7 @@ export default function AddonCard({ addon, item, compact = false }) {
 
             <button
               onClick={inc}
-              className="btn-primary w-7 h-7 rounded-full"
+              className="btn-secondary w-8 h-8 rounded-full"
             >
               +
             </button>
@@ -98,7 +98,7 @@ export default function AddonCard({ addon, item, compact = false }) {
 
   /* ---------------- FULL CARD ---------------- */
   return (
-    <div className="rounded-xl card-gradient border border-subtle flex items-center justify-between px-4 py-3">
+    <div className="rounded-xl card-gradient border border-subtle flex items-center justify-between px-4 py-3 hover:translate-y-[-2px] hover:transition-all hover:duration-250 hover:ease-out active:scale-[0.98] transition-all duration-200">
 
       {/* INFO */}
       <div className="min-w-0">

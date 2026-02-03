@@ -5,11 +5,13 @@ Firebase Admin SDK utilities for Swad of Tamil backend
 import firebase_admin
 from firebase_admin import auth, credentials
 from django.conf import settings
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ObjectDoesNotExist
 import logging
 
 logger = logging.getLogger(__name__)
+
+User = get_user_model()
 
 
 def initialize_firebase():

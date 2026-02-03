@@ -14,43 +14,43 @@ import { fetchSnacks, fetchSnackRegions } from "../api";
 import { useCart } from "../context/CartContext";
 
 /* ======================================================
-   Snacks — Premium Snack Experience
-   Browse • Add • Upsell to Breakfast
+   Snacks - Premium Snack Experience (Earthy)
 ====================================================== */
 
 function EmptyState() {
   return (
     <div className="py-24 text-center">
-      <p className="text-base text-muted">
-        Our handmade snacks are taking a short rest.
-      </p>
-      <p className="mt-1 text-sm text-muted">
-        Crafted in small batches — check back soon.
-      </p>
+      <div className="max-w-md mx-auto space-y-5">
+        <div className="text-sm uppercase tracking-[0.2em] text-amber-700">No snacks today</div>
+        <div className="space-y-2">
+          <p className="text-2xl font-heading font-semibold text-foreground">
+            Small-batch kitchen is resting.
+          </p>
+          <p className="text-base text-muted-foreground">
+            We cook in limited runs. Check back soon for fresh drops.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
 
 export default function Snacks() {
   const { snackCount, openCheckout } = useCart();
-  /* ================= DATA ================= */
   const [snacks, setSnacks] = useState([]);
   const [regions, setRegions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  /* ================= FILTERS ================= */
   const [category, setCategory] = useState("all");
   const [region, setRegion] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("name");
   const [priceRange, setPriceRange] = useState("all");
 
-  /* ================= UI ================= */
   const [activeSnack, setActiveSnack] = useState(null);
   const [showSnackPicker, setShowSnackPicker] = useState(false);
 
-  /* ================= LOAD ================= */
   useEffect(() => {
     let mounted = true;
 
@@ -61,7 +61,7 @@ export default function Snacks() {
 
         const [snacksData, regionsData] = await Promise.all([
           fetchSnacks(),
-          fetchSnackRegions()
+          fetchSnackRegions(),
         ]);
 
         if (!mounted) return;
@@ -80,21 +80,17 @@ export default function Snacks() {
     return () => (mounted = false);
   }, []);
 
-  /* ================= FILTERING & SORTING ================= */
   const visible = useMemo(() => {
     let filtered = snacks;
 
-    // Category filter
     if (category !== "all") {
       filtered = filtered.filter((s) => s.category === category);
     }
 
-    // Region filter
     if (region !== "all") {
       filtered = filtered.filter((s) => s.region === region);
     }
 
-    // Search filter
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       filtered = filtered.filter((s) =>
@@ -103,21 +99,24 @@ export default function Snacks() {
       );
     }
 
-    // Price range filter
     if (priceRange !== "all") {
       filtered = filtered.filter((s) => {
         const price = s.selling_price;
         switch (priceRange) {
-          case "under-50": return price < 50;
-          case "50-100": return price >= 50 && price <= 100;
-          case "100-200": return price >= 100 && price <= 200;
-          case "over-200": return price > 200;
-          default: return true;
+          case "under-50":
+            return price < 50;
+          case "50-100":
+            return price >= 50 && price <= 100;
+          case "100-200":
+            return price >= 100 && price <= 200;
+          case "over-200":
+            return price > 200;
+          default:
+            return true;
         }
       });
     }
 
-    // Sorting
     filtered.sort((a, b) => {
       switch (sortBy) {
         case "price-low":
@@ -133,91 +132,123 @@ export default function Snacks() {
     return filtered;
   }, [snacks, category, region, searchQuery, sortBy, priceRange]);
 
-  /* ================= LOADING ================= */
   if (loading) {
     return (
-      <div className="min-h-screen bg-app text-white pb-24">
-        <main className="max-w-7xl mx-auto px-4 py-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
+      <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#f8f3ea,_#fffdf9_45%,_#efe6d6_100%)] text-foreground pb-24 relative overflow-hidden">
+        <div className="absolute inset-0 opacity-[0.03]" style={{
+          backgroundImage: "radial-gradient(circle at 20% 20%, rgba(217,119,6,0.15) 1px, transparent 1px)",
+          backgroundSize: "48px 48px",
+        }} />
+
+        <div className="relative z-10 max-w-7xl mx-auto px-4 py-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-5">
           {Array.from({ length: 8 }).map((_, i) => (
             <SkeletonCard key={i} />
           ))}
-        </main>
+        </div>
+
+        <div className="relative z-10 text-center mt-6">
+          <div className="inline-flex items-center gap-3 px-6 py-3 bg-white/80 rounded-full border border-amber-200/60">
+            <div className="w-5 h-5 rounded-full border-2 border-amber-200 border-t-amber-600 animate-spin"></div>
+            <span className="text-sm font-semibold text-amber-800">Loading snacks</span>
+          </div>
+        </div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-app flex items-center justify-center text-accent">
-        {error}
+      <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#f8f3ea,_#fffdf9_45%,_#efe6d6_100%)] flex items-center justify-center p-6 relative">
+        <div className="relative z-10 max-w-md mx-auto text-center space-y-6">
+          <div className="space-y-3">
+            <h2 className="text-3xl font-heading font-semibold text-foreground">Snack shortage</h2>
+            <p className="text-base text-rose-600">{error}</p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <button
+              onClick={() => window.location.reload()}
+              className="inline-flex items-center justify-center px-6 py-3 bg-amber-600 text-white rounded-full font-semibold hover:bg-amber-500 transition-colors"
+            >
+              Try Again
+            </button>
+            <button
+              onClick={() => window.history.back()}
+              className="inline-flex items-center justify-center px-6 py-3 border border-amber-200 text-amber-800 rounded-full font-semibold hover:bg-amber-50 transition-colors"
+            >
+              Go Back
+            </button>
+          </div>
+        </div>
       </div>
     );
   }
 
-  /* ================= RENDER ================= */
   return (
-    <div className="min-h-screen bg-app text-white pb-28">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#f8f3ea,_#fffdf9_45%,_#efe6d6_100%)] text-foreground pb-28 relative">
+      <div className="absolute inset-0 opacity-[0.02]" style={{
+        backgroundImage: "radial-gradient(circle at 70% 30%, rgba(120,113,108,0.12) 1px, transparent 1px)",
+        backgroundSize: "50px 50px",
+      }} />
 
-      {/* ================= HERO ================= */}
-      <header className="sticky top-0 z-30 bg-app/90 backdrop-blur border-b border-white/5">
+      <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-amber-100">
         <div className="max-w-6xl mx-auto px-4 py-6">
-          <h1 className="text-lg font-semibold text-accent">
-            Handmade Snacks
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-200/60 bg-amber-50 px-4 py-1 text-xs uppercase tracking-[0.2em] text-amber-700">
+            Pantry Snacks
+          </div>
+          <h1 className="mt-3 text-3xl sm:text-4xl font-heading font-semibold text-foreground">
+            Handmade snacks, ready when you are.
           </h1>
-          <p className="mt-1 text-sm text-muted max-w-xl">
-            Small-batch snacks that pair perfectly with breakfast.
+          <p className="mt-2 text-base text-muted-foreground max-w-xl">
+            Crafted in small batches with warm spices and slow roasting.
           </p>
 
-          {/* ================= SEARCH ================= */}
-          <div className="mt-4">
+          <div className="mt-5">
             <input
               type="text"
-              placeholder="Search snacks..."
+              placeholder="Search snacks"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-white placeholder-muted focus:outline-none focus:ring-2 focus:ring-accent/50"
+              className="w-full px-4 py-3 rounded-2xl border border-amber-200/60 bg-white/90 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-4 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
             />
           </div>
 
-          {/* ================= FILTERS ================= */}
-          <div className="mt-4 space-y-3">
-            {/* Sort & Price Range */}
-            <div className="flex gap-3">
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="px-3 py-1 bg-white/5 border border-white/10 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-accent/50"
-              >
-                <option value="name">Sort by Name</option>
-                <option value="price-low">Price: Low to High</option>
-                <option value="price-high">Price: High to Low</option>
-              </select>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="px-4 py-2 rounded-2xl border border-amber-200/60 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:ring-4 focus:ring-amber-500/20"
+            >
+              <option value="name">Sort by Name</option>
+              <option value="price-low">Price: Low to High</option>
+              <option value="price-high">Price: High to Low</option>
+            </select>
 
-              <select
-                value={priceRange}
-                onChange={(e) => setPriceRange(e.target.value)}
-                className="px-3 py-1 bg-white/5 border border-white/10 rounded-lg text-sm text-white focus:outline-none focus:ring-2 focus:ring-accent/50"
-              >
-                <option value="all">All Prices</option>
-                <option value="under-50">Under ₹50</option>
-                <option value="50-100">₹50 - ₹100</option>
-                <option value="100-200">₹100 - ₹200</option>
-                <option value="over-200">Over ₹200</option>
-              </select>
-            </div>
+            <select
+              value={priceRange}
+              onChange={(e) => setPriceRange(e.target.value)}
+              className="px-4 py-2 rounded-2xl border border-amber-200/60 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:ring-4 focus:ring-amber-500/20"
+            >
+              <option value="all">All Prices</option>
+              <option value="under-50">Under Rs 50</option>
+              <option value="50-100">Rs 50 - Rs 100</option>
+              <option value="100-200">Rs 100 - Rs 200</option>
+              <option value="over-200">Over Rs 200</option>
+            </select>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-8">
-
-        {/* ================= FEATURED SNACKS ================= */}
-        {snacks.filter(s => s.is_featured).length > 0 && (
-          <section className="mb-8">
-            <h2 className="text-lg font-semibold text-accent mb-4">Featured Snacks</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+      <main className="relative z-10 max-w-7xl mx-auto px-4 py-8">
+        {snacks.filter((s) => s.is_featured).length > 0 && (
+          <section className="mb-8 rounded-3xl border border-amber-100 bg-white/80 shadow-sm">
+            <div className="px-6 pt-6 pb-4">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Featured</p>
+              <h2 className="text-2xl font-heading font-semibold text-foreground">House favorites</h2>
+            </div>
+            <div className="px-6 pb-6 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
               {snacks
-                .filter(s => s.is_featured)
+                .filter((s) => s.is_featured)
                 .slice(0, 6)
                 .map((snack) => (
                   <SnackCard
@@ -230,19 +261,17 @@ export default function Snacks() {
           </section>
         )}
 
-        {/* ================= FILTERS ================= */}
-        <div className="space-y-4">
-          {/* Region Pills */}
+        <div className="space-y-4 rounded-3xl border border-amber-100 bg-white/80 p-6 shadow-sm">
           {regions.length > 0 && (
             <div>
-              <h3 className="text-sm font-medium text-muted mb-2">Regions</h3>
+              <h3 className="text-sm font-semibold text-slate-700 mb-3 uppercase tracking-[0.2em]">Regions</h3>
               <div className="flex gap-2 overflow-x-auto pb-1">
                 <button
                   onClick={() => setRegion("all")}
-                  className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap ${
+                  className={`px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all ${
                     region === "all"
-                      ? "bg-accent text-black"
-                      : "bg-white/5 text-muted hover:bg-white/10"
+                      ? "bg-amber-600 text-white"
+                      : "bg-stone-100 text-stone-700 hover:bg-stone-200"
                   }`}
                 >
                   All Regions
@@ -251,10 +280,10 @@ export default function Snacks() {
                   <button
                     key={r.value}
                     onClick={() => setRegion(r.value)}
-                    className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap ${
+                    className={`px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all ${
                       region === r.value
-                        ? "bg-accent text-black"
-                        : "bg-white/5 text-muted hover:bg-white/10"
+                        ? "bg-amber-600 text-white"
+                        : "bg-stone-100 text-stone-700 hover:bg-stone-200"
                     }`}
                   >
                     {r.label}
@@ -264,28 +293,32 @@ export default function Snacks() {
             </div>
           )}
 
-          {/* Category Pills */}
           <div>
-            <h3 className="text-sm font-medium text-muted mb-2">Categories</h3>
+            <h3 className="text-sm font-semibold text-slate-700 mb-3 uppercase tracking-[0.2em]">Categories</h3>
             <div className="flex gap-2 overflow-x-auto pb-1">
               <button
                 onClick={() => setCategory("all")}
-                className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap ${
+                className={`px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all ${
                   category === "all"
-                    ? "bg-accent text-black"
-                    : "bg-white/5 text-muted hover:bg-white/10"
+                    ? "bg-amber-600 text-white"
+                    : "bg-stone-100 text-stone-700 hover:bg-stone-200"
                 }`}
               >
                 All Categories
               </button>
-              {["mixture", "chips", "sweet", "savory"].map((cat) => (
+              {[
+                "mixture",
+                "chips",
+                "sweet",
+                "savory",
+              ].map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setCategory(cat)}
-                  className={`px-3 py-1 rounded-full text-sm font-medium whitespace-nowrap ${
+                  className={`px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-all ${
                     category === cat
-                      ? "bg-accent text-black"
-                      : "bg-white/5 text-muted hover:bg-white/10"
+                      ? "bg-amber-600 text-white"
+                      : "bg-stone-100 text-stone-700 hover:bg-stone-200"
                   }`}
                 >
                   {cat.charAt(0).toUpperCase() + cat.slice(1)}
@@ -295,10 +328,9 @@ export default function Snacks() {
           </div>
         </div>
 
-        {/* ================= RESULTS INFO ================= */}
-        <div className="flex items-center justify-between mb-4">
-          <p className="text-sm text-muted">
-            {visible.length} snack{visible.length !== 1 ? 's' : ''} found
+        <div className="flex items-center justify-between mb-4 mt-6">
+          <p className="text-sm uppercase tracking-[0.2em] text-muted-foreground">
+            Showing <span className="text-amber-700 font-semibold">{visible.length}</span> snacks
           </p>
           {(searchQuery || category !== "all" || region !== "all" || priceRange !== "all") && (
             <button
@@ -309,14 +341,13 @@ export default function Snacks() {
                 setPriceRange("all");
                 setSortBy("name");
               }}
-              className="text-sm text-accent hover:underline"
+              className="px-4 py-2 rounded-full border border-amber-200 text-amber-800 text-sm font-semibold hover:bg-amber-50 transition-colors"
             >
-              Clear filters
+              Clear Filters
             </button>
           )}
         </div>
 
-        {/* ================= GRID ================= */}
         {visible.length > 0 ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
             {visible.map((snack) => (
@@ -332,32 +363,31 @@ export default function Snacks() {
         )}
       </main>
 
-      {/* ================= STICKY CTA ================= */}
-      <div className="fixed bottom-0 inset-x-0 z-40 bg-app/95 backdrop-blur border-t border-white/10">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex gap-3">
+      <div className="fixed bottom-0 inset-x-0 z-40 border-t border-amber-100 bg-white/90 backdrop-blur-xl">
+        <div className="max-w-7xl mx-auto px-4 py-4 flex gap-4">
           <Link
             to="/"
-            className="flex-1 text-center py-2 rounded-xl bg-white/10 text-sm"
+            className="flex-1 text-center py-3 rounded-2xl border border-amber-200 text-amber-800 text-base font-semibold hover:bg-amber-50 transition-colors"
           >
             Order Breakfast
           </Link>
           <button
-            onClick={() => snackCount > 0 ? openCheckout() : setShowSnackPicker(true)}
-            className="flex-1 py-2 rounded-xl bg-accent text-black text-sm font-semibold"
+            onClick={() => (snackCount > 0 ? openCheckout() : setShowSnackPicker(true))}
+            className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-amber-700 to-orange-700 text-white text-base font-semibold hover:from-amber-600 hover:to-orange-600 transition-colors"
           >
-            {snackCount > 0 ? `Checkout ${snackCount} Snack${snackCount > 1 ? 's' : ''}` : 'Quick Snack Order'}
+            {snackCount > 0
+              ? `Checkout ${snackCount} snack${snackCount > 1 ? "s" : ""}`
+              : "Quick Snack Order"}
           </button>
         </div>
       </div>
 
-      {/* ================= MINI SNACK MODAL ================= */}
       <ItemDetailModal
         open={!!activeSnack}
         item={activeSnack}
         onClose={() => setActiveSnack(null)}
       />
 
-      {/* ================= SNACK PICKER ================= */}
       <SnackPickerModal
         open={showSnackPicker}
         snacks={snacks}

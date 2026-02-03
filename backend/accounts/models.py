@@ -1,125 +1,137 @@
 import uuid
-
 from django.conf import settings
-from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F
 from django.utils import timezone
+from django.core.exceptions import ValidationError
+from django.contrib.auth.models import AbstractUser
 
 
 # ======================================================
-# CUSTOMER (END USER / BUYER)
+# CUSTOM USER MODEL
+# ======================================================
+class User(AbstractUser):
+    theme = models.CharField(
+        max_length=10,
+        choices=[("light", "Light"), ("dark", "Dark")],
+        default="light"
+    )
+
+
+# ======================================================
+# CUSTOMER (SINGLE IDENTITY + ANALYTICS ROOT)
 # ======================================================
 class Customer(models.Model):
     """
-    Phone-first customer.
-    OTP based authentication.
-    Linked to Django User ONLY for session handling.
+    ONE customer = ONE identity.
+    Phone / Google are login methods, not identities.
+    All analytics anchor here.
     """
 
     id = models.BigAutoField(primary_key=True)
-    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
 
-    # Public readable code (CUST0001 etc)
+    # Public readable code (CUST0001)
     code = models.CharField(
         max_length=16,
         unique=True,
-        db_index=True,
         editable=False,
         null=True,
         blank=True,
+        db_index=True,
     )
 
-    # PRIMARY LOGIN IDENTIFIER
+    # ---------------- PRIMARY IDENTIFIERS ----------------
     phone = models.CharField(
         max_length=15,
         unique=True,
+        null=True,
+        blank=True,
         db_index=True,
-        help_text="Primary identifier (OTP login)",
+        help_text="Primary identifier for OTP login",
     )
 
-    name = models.CharField(max_length=120, blank=True)
-    email = models.EmailField(blank=True)
-
-    # ================= GOOGLE AUTH =================
-    google_id = models.CharField(
-        max_length=50,
+    email = models.EmailField(
         unique=True,
         null=True,
         blank=True,
-        help_text="Google OAuth user ID",
+        db_index=True,
+        help_text="Used for Google login & communication",
     )
 
-    google_email = models.EmailField(
+    name = models.CharField(max_length=120, blank=True)
+
+    # ---------------- AUTH METHODS ----------------
+    google_id = models.CharField(
+        max_length=64,
+        unique=True,
         null=True,
         blank=True,
-        help_text="Email returned by Google OAuth",
+        help_text="Google OAuth `sub` identifier",
     )
 
-    auth_provider = models.CharField(
-        max_length=20,
-        choices=[
-            ("phone", "Phone OTP"),
-            ("google", "Google OAuth"),
-        ],
-        default="phone",
-        help_text="Authentication method used",
+    auth_methods = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Enabled login methods: ['phone', 'google']",
     )
 
-    # 🔥 CRITICAL — SESSION AUTH LINK
+    # Optional Django user (sessions / admin / JWT)
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
-        related_name="customer_profile",
-        on_delete=models.CASCADE,
         null=True,
         blank=True,
-        help_text="Linked Django user for session auth",
+        on_delete=models.CASCADE,
+        related_name="customer_profile",
     )
 
-    is_active = models.BooleanField(default=True)
-
-    # ================= ORDER METRICS =================
+    # ---------------- ANALYTICS CORE ----------------
+    first_seen_at = models.DateTimeField(auto_now_add=True)
     first_order_at = models.DateTimeField(null=True, blank=True)
     last_order_at = models.DateTimeField(null=True, blank=True)
-    total_orders = models.PositiveIntegerField(default=0)
 
-    # ================= CUSTOMER PREFERENCES =================
+    total_orders = models.PositiveIntegerField(default=0)
+    total_spend = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+    )
+
     preferences = models.JSONField(
         default=dict,
         blank=True,
-        help_text="Customer preferences stored as JSON (e.g., dietary restrictions, favorite items)",
+        help_text="Food preferences, dietary flags, notes",
     )
 
-    # ================= META =================
+    # ---------------- STATUS ----------------
+    is_active = models.BooleanField(default=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "Customer"
-        verbose_name_plural = "Customers"
         ordering = ["-created_at"]
         indexes = [
             models.Index(fields=["phone"]),
+            models.Index(fields=["email"]),
             models.Index(fields=["created_at"]),
         ]
 
     def __str__(self):
-        return self.name or self.phone
+        return self.name or self.phone or self.email or str(self.uuid)
 
-    # ---------------- BUSINESS ----------------
-    @property
-    def is_first_time_customer(self):
-        return self.total_orders == 0
-
-    def mark_order_placed(self):
+    # ---------------- BUSINESS EVENTS ----------------
+    def record_order(self, amount):
         """
-        Atomic order update (safe for concurrent requests)
+        Atomic update when an order is placed.
+        Safe under concurrency.
         """
         now = timezone.now()
 
         updates = {
             "last_order_at": now,
             "total_orders": F("total_orders") + 1,
+            "total_spend": F("total_spend") + amount,
         }
 
         if not self.first_order_at:
@@ -127,56 +139,24 @@ class Customer(models.Model):
 
         Customer.objects.filter(pk=self.pk).update(**updates)
 
-    def link_google_account(self, google_id, google_email, name=None):
+    def add_auth_method(self, method: str):
         """
-        Link Google account to this customer.
-        Used for auto-linking when email matches.
+        Safely attach a new auth method.
         """
-        if self.google_id and self.google_id != google_id:
-            raise ValueError("Customer already linked to different Google account")
-
-        self.google_id = google_id
-        self.google_email = google_email
-        self.auth_provider = "google"
-
-        if name and not self.name:
-            self.name = name
-
-        self.save(update_fields=["google_id", "google_email", "auth_provider", "name"])
-
-    def get_personalization_data(self):
-        """
-        Get customer data useful for personalization.
-        """
-        return {
-            'id': self.id,
-            'phone': self.phone,
-            'name': self.name,
-            'preferences': self.preferences or {},
-            'total_orders': self.total_orders,
-            'first_order_at': self.first_order_at,
-            'last_order_at': self.last_order_at,
-            'is_first_time_customer': self.total_orders == 0,
-        }
+        if method not in self.auth_methods:
+            self.auth_methods.append(method)
+            self.save(update_fields=["auth_methods"])
 
     def save(self, *args, **kwargs):
-        """
-        Auto-generate public customer code once.
-        """
         from core.utils import generate_and_set_code
 
         if not self.code:
-            for _ in range(3):
-                try:
-                    generate_and_set_code(
-                        self,
-                        prefix="CUST",
-                        field="code",
-                        digits=4,
-                    )
-                    break
-                except Exception:
-                    continue
+            generate_and_set_code(
+                self,
+                prefix="CUST",
+                field="code",
+                width=4,
+            )
 
         super().save(*args, **kwargs)
 
@@ -186,21 +166,17 @@ class Customer(models.Model):
 # ======================================================
 class OTP(models.Model):
     """
-    Short-lived OTP record.
-    Used ONLY for verification.
+    Short-lived OTP.
+    Operational / security only.
+    Never used for analytics.
     """
 
     phone = models.CharField(max_length=15, db_index=True)
-
-    code = models.CharField(
-        max_length=6,
-        help_text="Numeric OTP",
-    )
+    code = models.CharField(max_length=6)
 
     is_used = models.BooleanField(default=False)
-    used_at = models.DateTimeField(null=True, blank=True)
-
     expires_at = models.DateTimeField()
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -213,14 +189,12 @@ class OTP(models.Model):
     def __str__(self):
         return f"OTP({self.phone})"
 
-    @property
-    def is_expired(self):
-        return timezone.now() > self.expires_at
+    def is_valid(self) -> bool:
+        return not self.is_used and timezone.now() < self.expires_at
 
     def mark_used(self):
         self.is_used = True
-        self.used_at = timezone.now()
-        self.save(update_fields=["is_used", "used_at"])
+        self.save(update_fields=["is_used"])
 
 
 # ======================================================
@@ -228,8 +202,8 @@ class OTP(models.Model):
 # ======================================================
 class SMSSetting(models.Model):
     """
-    Admin toggle for OTP debug/testing behavior.
-    Only ONE row allowed.
+    Global OTP debug / testing switch.
+    Exactly ONE row allowed.
     """
 
     allow_plaintext_otp = models.BooleanField(default=False)
@@ -244,93 +218,65 @@ class SMSSetting(models.Model):
 
 
 # ======================================================
-# EMPLOYEE (STAFF / OPERATOR)
+# EMPLOYEE (INTERNAL STAFF ONLY)
 # ======================================================
 class Employee(models.Model):
     """
-    Staff profile.
-    Can optionally link to Django User.
+    Internal operations staff.
+    NOT a customer.
     """
 
-    ROLE_CHOICES = [
-        ("admin", "Admin"),
-        ("kitchen", "Kitchen"),
-        ("delivery", "Delivery"),
-        ("other", "Other"),
-    ]
-
-    DESIGNATION_CHOICES = [
-        ("chef", "Chef"),
-        ("dosa_chef", "Dosa Chef"),
-        ("cleaner", "Cleaner"),
-        ("accountant", "Accountant"),
-        ("helper", "Helper"),
-        ("rider", "Rider"),
-        ("cashier", "Cashier"),
-    ]
-
     id = models.BigAutoField(primary_key=True)
-    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
 
     code = models.CharField(
         max_length=16,
         unique=True,
-        db_index=True,
         editable=False,
         null=True,
         blank=True,
+        db_index=True,
     )
 
     name = models.CharField(max_length=120)
     phone = models.CharField(max_length=20, blank=True)
     email = models.EmailField(blank=True)
 
-    designation = models.CharField(
-        max_length=32,
-        choices=DESIGNATION_CHOICES,
-    )
-
     role = models.CharField(
-        max_length=32,
-        choices=ROLE_CHOICES,
-        default="other",
+        max_length=20,
+        choices=[
+            ("admin", "Admin"),
+            ("kitchen", "Kitchen"),
+            ("delivery", "Delivery"),
+        ],
     )
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
-        related_name="employee_profile",
-        on_delete=models.SET_NULL,
         null=True,
         blank=True,
+        on_delete=models.SET_NULL,
+        related_name="employee_profile",
     )
 
     is_active = models.BooleanField(default=True)
-
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    joined_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        verbose_name = "Employee"
-        verbose_name_plural = "Employees"
-        ordering = ["-created_at"]
+        ordering = ["-joined_at"]
 
     def __str__(self):
-        return f"{self.name} ({self.code or self.phone})"
+        return f"{self.name} ({self.role})"
 
     def save(self, *args, **kwargs):
         from core.utils import generate_and_set_code
 
         if not self.code:
-            for _ in range(3):
-                try:
-                    generate_and_set_code(
-                        self,
-                        prefix="EMP",
-                        field="code",
-                        digits=4,
-                    )
-                    break
-                except Exception:
-                    continue
+            generate_and_set_code(
+                self,
+                prefix="EMP",
+                field="code",
+                width=4,
+            )
 
         super().save(*args, **kwargs)

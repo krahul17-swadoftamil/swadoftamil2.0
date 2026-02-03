@@ -3,6 +3,7 @@ from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
+from rest_framework.views import APIView
 
 from django.db.models import Prefetch
 from django.db import transaction
@@ -415,3 +416,125 @@ def order_detail(request, order_id):
     )
     serializer = OrderReadSerializer(order)
     return JsonResponse(serializer.data)
+
+class CartView(APIView):
+    def _cart(self, request):
+        return request.session.get("cart", {
+            "items": [],
+            "combos": [],
+            "snacks": [],
+            "itemCount": 0,
+            "total": 0,
+        })
+
+    def get(self, request):
+        return Response(self._cart(request))
+
+    def post(self, request):
+        """Add item to cart or increment quantity"""
+        cart = self._cart(request)
+        data = request.data
+
+        bucket = f"{data['type']}s"
+        item_id_str = str(data.get("id"))
+
+        for x in cart[bucket]:
+            if str(x["id"]) == item_id_str:
+                x["qty"] += 1
+                break
+        else:
+            cart[bucket].append({**data, "qty": 1})
+
+        cart["itemCount"] += 1
+        cart["total"] += data["price"]
+
+        request.session["cart"] = cart
+        request.session.modified = True
+
+        return Response(cart, status=status.HTTP_200_OK)
+
+    def put(self, request):
+        """Increment or decrement item quantity"""
+        cart = self._cart(request)
+        data = request.data
+        
+        item_type = data.get('type')
+        item_id = data.get('id')
+        action = data.get('action', 'inc')
+        
+        if not item_type or item_id is None:
+            return Response(
+                {"error": "type and id are required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        bucket = f"{item_type}s"
+        
+        if bucket not in cart:
+            return Response(
+                {"error": f"Invalid type: {item_type}"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        item_id_str = str(item_id)
+
+        # Find the item
+        for x in cart[bucket]:
+            if str(x["id"]) == item_id_str:
+                if action == "inc":
+                    x["qty"] += 1
+                    cart["itemCount"] += 1
+                    cart["total"] += x["price"]
+                elif action == "dec":
+                    if x["qty"] > 1:
+                        x["qty"] -= 1
+                        cart["itemCount"] -= 1
+                        cart["total"] -= x["price"]
+                    else:
+                        # If qty is 1, remove the item
+                        cart[bucket].remove(x)
+                        cart["itemCount"] -= 1
+                        cart["total"] -= x["price"]
+                break
+        
+        request.session["cart"] = cart
+        request.session.modified = True
+        
+        return Response(cart, status=status.HTTP_200_OK)
+
+    def delete(self, request):
+        """Remove item from cart"""
+        cart = self._cart(request)
+        data = request.data
+        
+        item_type = data.get('type')
+        item_id = data.get('id')
+        
+        if not item_type or item_id is None:
+            return Response(
+                {"error": "type and id are required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        bucket = f"{item_type}s"
+        
+        if bucket not in cart:
+            return Response(
+                {"error": f"Invalid type: {item_type}"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        item_id_str = str(item_id)
+
+        # Find and remove the item
+        for x in cart[bucket]:
+            if str(x["id"]) == item_id_str:
+                cart["itemCount"] -= x["qty"]
+                cart["total"] -= x["price"] * x["qty"]
+                cart[bucket].remove(x)
+                break
+        
+        request.session["cart"] = cart
+        request.session.modified = True
+        
+        return Response(cart, status=status.HTTP_200_OK)

@@ -21,6 +21,10 @@ from menu.models import (
     MarketingOffer,
     SubscriptionPlan,
     Subscription,
+    NavGroup,
+    NavItem,
+    Notification,
+    BusinessStatus,
 )
 
 ZERO = Decimal("0.00")
@@ -46,7 +50,7 @@ def money(value) -> str:
 
 def abs_image_url(context, image_field):
     """
-    Safe absolute image URL resolver.
+    Safe relative image URL resolver.
     Never crashes if request/context missing.
     """
     if not image_field:
@@ -61,8 +65,8 @@ def abs_image_url(context, image_field):
     if not context or not isinstance(context, dict):
         return url
 
-    request = context.get("request")
-    return request.build_absolute_uri(url) if request else url
+    # Return relative URL
+    return url
 
 
 # ======================================================
@@ -138,30 +142,14 @@ class PreparedItemSerializer(serializers.ModelSerializer):
     PreparedItem = serving definition used inside combos.
     """
 
-    image_url = serializers.SerializerMethodField()
-    thumbnail_url = serializers.SerializerMethodField()
-    images = serializers.SerializerMethodField()
-    selling_price = serializers.SerializerMethodField()
-    cost_price = serializers.SerializerMethodField()
+    main_image = serializers.SerializerMethodField()
 
     class Meta:
         model = PreparedItem
-        fields = (
-            "id",
-            "name",
-            "description",
-            "unit",
-            "serving_size",
-            "selling_price",
-            "cost_price",
-            "image_url",
-            "thumbnail_url",
-            "images",
-            "is_active",
-        )
-        read_only_fields = fields
+        fields = ["id", "name", "why_text", "main_image", "unit", "serving_size", "selling_price"]
 
-    def get_image_url(self, obj):
+    def get_main_image(self, obj):
+        """Return absolute image URL for frontend"""
         return abs_image_url(self.context, obj.main_image)
 
     def get_thumbnail_url(self, obj):
@@ -204,6 +192,9 @@ class ComboItemSerializer(serializers.ModelSerializer):
     unit = serializers.CharField(
         source="prepared_item.unit", read_only=True
     )
+    why_text = serializers.CharField(
+        source="prepared_item.why_text", read_only=True
+    )
 
     images = serializers.SerializerMethodField()
     display_quantity = serializers.SerializerMethodField()
@@ -217,6 +208,7 @@ class ComboItemSerializer(serializers.ModelSerializer):
             "prepared_item_id",
             "prepared_item_name",
             "display_text",
+            "why_text",
             "unit",
             "quantity",
             "display_quantity",
@@ -287,6 +279,10 @@ class ComboSerializer(serializers.ModelSerializer):
             "selling_price",
             "is_active",
             "is_featured",
+            "ai_description",
+            "ai_tone",
+            "ai_language",
+            "ai_mood",
             "image_url",
             "thumbnail_url",
             "images",
@@ -355,6 +351,7 @@ class SubscriptionPlanSerializer(serializers.ModelSerializer):
     Subscription plans for recurring deliveries.
     """
     discounted_price = serializers.SerializerMethodField()
+    combo = serializers.SerializerMethodField()
 
     class Meta:
         model = SubscriptionPlan
@@ -364,12 +361,19 @@ class SubscriptionPlanSerializer(serializers.ModelSerializer):
             "description",
             "plan_type",
             "base_price",
-            "billing_cycle_days",
             "discounted_price",
             "is_active",
             "combo",
         )
-        read_only_fields = ("discounted_price",)
+        read_only_fields = ("discounted_price", "combo")
+
+    def get_discounted_price(self, obj):
+        """Return discounted price for display."""
+        return money(obj.get_discounted_price(30))  # Show monthly discount
+
+    def get_combo(self, obj):
+        """Return the base combo details."""
+        return ComboSerializer(obj.base_combo, context=self.context).data
 
     def get_discounted_price(self, obj):
         """Return discounted price for display."""
@@ -431,3 +435,100 @@ class SubscriptionSerializer(serializers.ModelSerializer):
         validated_data['price_per_cycle'] = plan.get_discounted_price(billing_cycle_days)
 
         return super().create(validated_data)
+
+
+# ======================================================
+# NAV GROUP SERIALIZER
+# ======================================================
+class NavGroupSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = NavGroup
+        fields = [
+            "id",
+            "name",
+            "display_name",
+            "description",
+            "css_class",
+            "display_order",
+            "is_active",
+            "requires_auth",
+            "required_role",
+            "show_start_time",
+            "show_end_time",
+            "show_days",
+        ]
+
+
+# ======================================================
+# NAV ITEM SERIALIZER
+# ======================================================
+class NavItemSerializer(serializers.ModelSerializer):
+    group_name = serializers.CharField(source='group.display_name', read_only=True)
+
+    class Meta:
+        model = NavItem
+        fields = [
+            "id",
+            "group",
+            "group_name",
+            "name",
+            "url",
+            "icon",
+            "display_order",
+            "is_active",
+            "requires_auth",
+            "required_role",
+            "show_on_desktop",
+            "show_on_mobile",
+            "show_start_time",
+            "show_end_time",
+            "show_days",
+        ]
+
+
+# ======================================================
+# NOTIFICATION SERIALIZER
+# ======================================================
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = [
+            "id",
+            "title",
+            "message",
+            "icon",
+            "is_public",
+            "is_active",
+            "requires_auth",
+            "required_role",
+            "show_start_date",
+            "show_end_date",
+            "show_days",
+            "priority",
+            "display_order",
+            "is_read",
+            "read_at",
+            "created_at",
+        ]
+
+
+# ======================================================
+# BUSINESS STATUS SERIALIZER
+# ======================================================
+class BusinessStatusSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BusinessStatus
+        fields = [
+            "id",
+            "name",
+            "status",
+            "description",
+            "icon",
+            "start_time",
+            "end_time",
+            "days_of_week",
+            "special_date",
+            "is_recurring",
+            "is_active",
+            "priority",
+        ]

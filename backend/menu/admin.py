@@ -4,6 +4,7 @@ from django.contrib import admin, messages
 from django.shortcuts import redirect
 from django.urls import path, reverse
 from django.utils.html import format_html
+from django.http import HttpResponse
 
 from .models import (
     PreparedItem,
@@ -12,6 +13,12 @@ from .models import (
     ComboItem,
     MarketingOffer,
     KitchenBatch,
+    SubscriptionPlan,
+    Subscription,
+    NavGroup,
+    NavItem,
+    Notification,
+    BusinessStatus,
 )
 
 ZERO = Decimal("0.00")
@@ -113,6 +120,7 @@ class PreparedItemAdmin(admin.ModelAdmin):
                     "name",
                     "code",
                     "description",
+                    "why_text",
                     "production_mode",
                     "batch_output_quantity",
                     "unit",
@@ -609,4 +617,785 @@ class KitchenBatchAdmin(admin.ModelAdmin):
                 f"{error_count} batch(es) had errors.",
                 messages.WARNING,
             )
+
+
+# ======================================================
+# SUBSCRIPTION PLAN ADMIN
+# ======================================================
+@admin.register(SubscriptionPlan)
+class SubscriptionPlanAdmin(admin.ModelAdmin):
+    list_display = (
+        "name",
+        "plan_type",
+        "base_combo",
+        "base_price_display",
+        "monthly_discount_percent",
+        "delivery_time",
+        "is_active",
+        "is_coming_soon",
+        "display_order",
+    )
+
+    list_filter = ("plan_type", "is_active", "is_coming_soon")
+    search_fields = ("name", "description")
+    ordering = ("display_order", "name")
+
+    readonly_fields = ("id", "created_at", "updated_at")
+
+    fieldsets = (
+        (
+            "Plan Details",
+            {
+                "fields": (
+                    "name",
+                    "description",
+                    "plan_type",
+                    "base_combo",
+                    "base_price",
+                    "monthly_discount_percent",
+                    "delivery_time",
+                )
+            },
+        ),
+        (
+            "Status & Display",
+            {
+                "fields": (
+                    "is_active",
+                    "is_coming_soon",
+                    "display_order",
+                )
+            },
+        ),
+        (
+            "Metadata",
+            {
+                "fields": ("id", "created_at", "updated_at"),
+                "classes": ("collapse",),
+            },
+        ),
+    )
+
+    def base_price_display(self, obj):
+        return rupees(obj.base_price)
+    base_price_display.short_description = "Base Price"
+
+
+# @admin.register(Subscription)  # Temporarily disabled
+# class SubscriptionAdmin(admin.ModelAdmin):
+#     list_display = (
+#         "customer_name",
+#         "customer_phone",
+#         "plan",
+#         "status_badge",
+#         "price_per_cycle_display",
+#         "billing_cycle_days",
+#         "next_delivery_date",
+#         "start_date",
+#     )
+
+#     list_filter = ("status", "plan__plan_type", "billing_cycle_days")
+#     search_fields = ("customer_name", "customer_email", "customer_phone")
+#     ordering = ("-created_at",)
+
+#     readonly_fields = (
+#         "id",
+#         "created_at",
+#         "updated_at",
+#         "price_per_cycle",
+#     )
+
+#     fieldsets = (
+#         (
+#             "Customer",
+#             {
+#                 "fields": (
+#                     "customer_email",
+#                     "customer_name",
+#                     "customer_phone",
+#                 )
+#             },
+#         ),
+#         (
+#             "Plan & Billing",
+#             {
+#                 "fields": (
+#                     "plan",
+#                     "custom_days",
+#                     "billing_cycle_days",
+#                     "price_per_cycle",
+#                 )
+#             },
+#         ),
+#         (
+#             "Status",
+#             {
+#                 "fields": ("status", "paused_until")
+#             },
+#         ),
+#         (
+#             "Delivery",
+#             {
+#                 "fields": (
+#                     "delivery_address",
+#                     "delivery_instructions",
+#                     "start_date",
+#                     "next_delivery_date",
+#                 )
+#             },
+#         ),
+#         (
+#             "Metadata",
+#             {
+#                 "fields": ("id", "created_at", "updated_at"),
+#                 "classes": ("collapse",),
+#             },
+#         ),
+#     )
+
+#     def price_per_cycle_display(self, obj):
+#         return rupees(obj.price_per_cycle)
+#     price_per_cycle_display.short_description = "Price per Cycle"
+
+#     def status_badge(self, obj):
+#         colors = {
+#             Subscription.STATUS_ACTIVE: "#4caf50",
+#             Subscription.STATUS_PAUSED: "#fb8c00",
+#             Subscription.STATUS_CANCELLED: "#e53935",
+#         }
+#         color = colors.get(obj.status, "#999")
+#         return format_html(
+#             '<span style="color:{};font-weight:bold;">● {}</span>',
+#             color,
+#             obj.get_status_display()
+#         )
+#     status_badge.short_description = "Status"
+
+
+# @admin.register(NavigationItem)  # Removed - using NavItem now
+# class NavigationItemAdmin(admin.ModelAdmin):
+#     list_display = (
+#         "name",
+#         "group",
+#         "url",
+#         "icon",
+#         "display_order",
+#         "is_active",
+#         "requires_auth",
+#         "show_on_desktop",
+#         "show_on_mobile",
+#     )
+
+#     list_filter = ("group", "is_active", "requires_auth", "show_on_desktop", "show_on_mobile")
+#     search_fields = ("name", "url")
+#     ordering = ("group", "display_order", "name")
+
+#     fieldsets = (
+#         (
+#             "Navigation Details",
+#             {
+#                 "fields": (
+#                     "name",
+#                     "url",
+#                     "icon",
+#                     "group",
+#                     "display_order",
+#                 )
+#             },
+#         ),
+#         (
+#             "Visibility & Access",
+#             {
+#                 "fields": (
+#                     "is_active",
+#                     "requires_auth",
+#                     "show_on_desktop",
+#                     "show_on_mobile",
+#                 )
+#             },
+#         ),
+#         (
+#             "Metadata",
+#             {
+#                 "fields": ("created_at", "updated_at"),
+#                 "classes": ("collapse",),
+#             },
+#         ),
+#     )
+
+#     readonly_fields = ("created_at", "updated_at")
+
+
+# ======================================================
+# NAVIGATION ADMIN CLASSES
+# ======================================================
+
+class NavItemInline(admin.TabularInline):
+    """Inline admin for navigation items within groups."""
+    model = NavItem
+    extra = 0
+    fields = ('name', 'url', 'icon', 'display_order', 'is_active', 'requires_auth', 'show_on_desktop', 'show_on_mobile')
+    ordering = ('display_order', 'name')
+    show_change_link = True
+
+
+@admin.register(NavGroup)
+class NavGroupAdmin(admin.ModelAdmin):
+    """Admin for navigation groups."""
+    list_display = ('name', 'display_order', 'is_active', 'item_count', 'requires_auth_display', 'visibility_rules')
+    list_filter = ('is_active', 'requires_auth')
+    search_fields = ('name', 'description')
+    ordering = ('display_order', 'name')
+
+    fieldsets = (
+        ('Basic Information', {
+            'fields': ('name', 'display_name', 'description', 'css_class', 'display_order')
+        }),
+        ('Visibility Settings', {
+            'fields': ('is_active', 'requires_auth', 'required_role')
+        }),
+        ('Time-based Visibility', {
+            'fields': ('show_start_time', 'show_end_time', 'show_days'),
+            'classes': ('collapse',)
+        }),
+        ('Metadata', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+    readonly_fields = ('created_at', 'updated_at')
+
+    actions = ['preview_navigation']
+
+    def preview_navigation(self, request, queryset):
+        """Show navigation preview."""
+        from django.template import Template, Context
+        from django.utils import timezone
+        from menu.models import NavGroup, NavItem
+
+        # Get current time for visibility checks
+        current_time = timezone.now()
+
+        # Simulate different user contexts
+        contexts = [
+            {'name': 'Anonymous User (Desktop)', 'user': None, 'device': 'desktop'},
+            {'name': 'Authenticated User (Desktop)', 'user': type('MockUser', (), {'is_authenticated': True, 'role': None})(), 'device': 'desktop'},
+            {'name': 'Anonymous User (Mobile)', 'user': None, 'device': 'mobile'},
+            {'name': 'Authenticated User (Mobile)', 'user': type('MockUser', (), {'is_authenticated': True, 'role': None})(), 'device': 'mobile'},
+        ]
+
+        preview_data = []
+
+        for context in contexts:
+            visible_groups = []
+            for group in NavGroup.objects.filter(is_active=True).order_by('display_order'):
+                visible_items = []
+                for item in group.items.filter(is_active=True).order_by('display_order'):
+                    if item.is_visible(
+                        user=context['user'],
+                        current_time=current_time.time(),
+                        device=context['device']
+                    ):
+                        visible_items.append({
+                            'name': item.name,
+                            'url': item.url,
+                            'icon': item.icon,
+                        })
+
+                if visible_items:
+                    visible_groups.append({
+                        'name': group.name,
+                        'items': visible_items
+                    })
+
+            preview_data.append({
+                'context': context['name'],
+                'groups': visible_groups
+            })
+
+        # Render preview template
+        template = Template("""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Navigation Preview - Django Admin</title>
+            <style>
+                body { font-family: Arial, sans-serif; margin: 20px; background: #f8f9fa; }
+                .header { background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+                .context { margin-bottom: 30px; border: 1px solid #ddd; padding: 20px; background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+                .group { margin-bottom: 20px; padding: 15px; background: #f8f9fa; border-radius: 6px; }
+                .group h3 { margin: 0 0 15px 0; color: #333; font-size: 18px; }
+                .items { display: flex; flex-wrap: wrap; gap: 10px; }
+                .item { padding: 10px 15px; background: white; border: 1px solid #e9ecef; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+                .item a { text-decoration: none; color: #007bff; font-weight: 500; }
+                .icon { margin-right: 8px; font-size: 16px; }
+                .back-link { color: #6c757d; text-decoration: none; }
+                .back-link:hover { color: #495057; }
+                .no-items { color: #6c757d; font-style: italic; }
+            </style>
+        </head>
+        <body>
+            <div class="header">
+                <h1>🧭 Navigation Preview</h1>
+                <p><a href="javascript:history.back()" class="back-link">← Back to Navigation Groups</a></p>
+                <p>This preview shows how navigation will appear to different types of users based on current visibility rules.</p>
+            </div>
+
+            {% for preview in preview_data %}
+            <div class="context">
+                <h2>{{ preview.context }}</h2>
+                {% if preview.groups %}
+                    {% for group in preview.groups %}
+                    <div class="group">
+                        <h3>{{ group.name }}</h3>
+                        <div class="items">
+                            {% for item in group.items %}
+                            <div class="item">
+                                <a href="{{ item.url }}" target="_blank">
+                                    <span class="icon">{{ item.icon }}</span>
+                                    {{ item.name }}
+                                </a>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="no-items">No navigation items visible for this context.</p>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </body>
+        </html>
+        """)
+
+        context = Context({
+            'preview_data': preview_data,
+        })
+
+        from django.http import HttpResponse
+        return HttpResponse(template.render(context))
+    preview_navigation.short_description = "Preview Navigation"
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        extra_context['preview_url'] = reverse('admin:navgroup_preview')
+        return super().changelist_view(request, extra_context)
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom_urls = [
+            path('navigation-preview/', self.admin_site.admin_view(self.navigation_preview_view), name='navgroup_preview'),
+        ]
+        return custom_urls + urls
+
+    def navigation_preview_view(self, request):
+        """Preview navigation as it would appear to users."""
+        from django.template import Template, Context
+        from django.utils import timezone
+        from menu.models import NavGroup, NavItem
+
+        # Get current time for visibility checks
+        current_time = timezone.now()
+        current_date = current_time.date()
+
+        # Simulate different user contexts
+        contexts = [
+            {'name': 'Anonymous User (Desktop)', 'user': None, 'device': 'desktop'},
+            {'name': 'Authenticated User (Desktop)', 'user': type('MockUser', (), {'is_authenticated': True, 'role': None})(), 'device': 'desktop'},
+            {'name': 'Anonymous User (Mobile)', 'user': None, 'device': 'mobile'},
+            {'name': 'Authenticated User (Mobile)', 'user': type('MockUser', (), {'is_authenticated': True, 'role': None})(), 'device': 'mobile'},
+        ]
+
+        preview_data = []
+
+        for context in contexts:
+            visible_groups = []
+            for group in NavGroup.objects.filter(is_active=True).order_by('display_order'):
+                visible_items = []
+                for item in group.items.filter(is_active=True).order_by('display_order'):
+                    if item.is_visible(
+                        user=context['user'],
+                        current_time=current_time.time(),
+                        device=context['device']
+                    ):
+                        visible_items.append({
+                            'name': item.name,
+                            'url': item.url,
+                            'icon': item.icon,
+                        })
+
+                if visible_items:  # Only show groups with visible items
+                    visible_groups.append({
+                        'name': group.name,
+                        'items': visible_items
+                    })
+
+            preview_data.append({
+                'context': context['name'],
+                'groups': visible_groups
+            })
+
+        # Render preview template
+        template = Template("""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Navigation Preview - Django Admin</title>
+            <style>
+                body { font-family: Arial, sans-serif; margin: 20px; background: #f8f9fa; }
+                .header { background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+                .context { margin-bottom: 30px; border: 1px solid #ddd; padding: 20px; background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+                .group { margin-bottom: 20px; padding: 15px; background: #f8f9fa; border-radius: 6px; }
+                .group h3 { margin: 0 0 15px 0; color: #333; font-size: 18px; }
+                .items { display: flex; flex-wrap: wrap; gap: 10px; }
+                .item { padding: 10px 15px; background: white; border: 1px solid #e9ecef; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+                .item a { text-decoration: none; color: #007bff; font-weight: 500; }
+                .icon { margin-right: 8px; font-size: 16px; }
+                .back-link { color: #6c757d; text-decoration: none; }
+                .back-link:hover { color: #495057; }
+                .no-items { color: #6c757d; font-style: italic; }
+            </style>
+        </head>
+        <body>
+            <div class="header">
+                <h1>🧭 Navigation Preview</h1>
+                <p><a href="{% url 'admin:menu_navgroup_changelist' %}" class="back-link">← Back to Navigation Groups</a></p>
+                <p>This preview shows how navigation will appear to different types of users based on current visibility rules.</p>
+            </div>
+
+            {% for preview in preview_data %}
+            <div class="context">
+                <h2>{{ preview.context }}</h2>
+                {% if preview.groups %}
+                    {% for group in preview.groups %}
+                    <div class="group">
+                        <h3>{{ group.name }}</h3>
+                        <div class="items">
+                            {% for item in group.items %}
+                            <div class="item">
+                                <a href="{{ item.url }}">
+                                    <span class="icon">{{ item.icon }}</span>
+                                    {{ item.name }}
+                                </a>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="no-items">No navigation items visible for this context.</p>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </body>
+        </html>
+        """)
+
+        context = Context({
+            'preview_data': preview_data,
+        })
+
+        from django.http import HttpResponse
+        return HttpResponse(template.render(context))
+
+    def item_count(self, obj):
+        return obj.items.filter(is_active=True).count()
+    item_count.short_description = "Active Items"
+
+    def requires_auth_display(self, obj):
+        return "Yes" if obj.requires_auth else "No"
+    requires_auth_display.short_description = "Requires Auth"
+
+    def visibility_rules(self, obj):
+        rules = []
+        if obj.required_role:
+            rules.append(f"Role: {obj.required_role}")
+        if obj.show_start_time and obj.show_end_time:
+            rules.append(f"Time: {obj.show_start_time}-{obj.show_end_time}")
+        if obj.show_days:
+            day_names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+            days = [day_names[d] for d in obj.show_days if d < len(day_names)]
+            rules.append(f"Days: {', '.join(days)}")
+        return " | ".join(rules) if rules else "Always visible"
+    visibility_rules.short_description = "Visibility Rules"
+
+
+@admin.register(NavItem)
+class NavItemAdmin(admin.ModelAdmin):
+    """Admin for individual navigation items."""
+    list_display = ('name', 'group', 'url', 'icon', 'display_order', 'is_active', 'requires_auth_display', 'visibility_display', 'preview_link')
+    list_filter = ('is_active', 'requires_auth', 'show_on_desktop', 'show_on_mobile', 'group')
+    search_fields = ('name', 'url', 'group__name')
+    ordering = ('group', 'display_order', 'name')
+    list_editable = ('display_order', 'is_active')
+
+    fieldsets = (
+        ('Basic Information', {
+            'fields': ('group', 'name', 'url', 'icon', 'display_order')
+        }),
+        ('Visibility Settings', {
+            'fields': ('is_active', 'requires_auth', 'required_role', 'show_on_desktop', 'show_on_mobile')
+        }),
+        ('Time-based Visibility', {
+            'fields': ('show_start_time', 'show_end_time', 'show_days'),
+            'classes': ('collapse',)
+        }),
+        ('Metadata', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+    readonly_fields = ('created_at', 'updated_at')
+
+    class Media:
+        js = ('admin/js/jquery.init.js', 'admin/js/admin/ordering.js')
+        css = {
+            'all': ('admin/css/ordering.css',)
+        }
+
+    def requires_auth_display(self, obj):
+        if obj.requires_auth is not None:
+            return "Yes" if obj.requires_auth else "No"
+        return "Inherit" if obj.group.requires_auth else "No"
+    requires_auth_display.short_description = "Requires Auth"
+
+    def visibility_display(self, obj):
+        rules = []
+        if obj.required_role or obj.group.required_role:
+            role = obj.required_role or obj.group.required_role
+            rules.append(f"Role: {role}")
+
+        start_time = obj.show_start_time or obj.group.show_start_time
+        end_time = obj.show_end_time or obj.group.show_end_time
+        if start_time and end_time:
+            rules.append(f"Time: {start_time}-{end_time}")
+
+        show_days = obj.show_days or obj.group.show_days
+        if show_days:
+            day_names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+            days = [day_names[d] for d in show_days if d < len(day_names)]
+            rules.append(f"Days: {', '.join(days)}")
+
+        return " | ".join(rules) if rules else "Always visible"
+    visibility_display.short_description = "Visibility Rules"
+
+    def preview_link(self, obj):
+        return format_html('<a href="{}" target="_blank">🔗</a>', obj.url)
+    preview_link.short_description = "Link"
+
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    """Admin for user notifications."""
+    list_display = ('title', 'is_active', 'priority', 'is_public', 'requires_auth_display', 'target_users_count', 'created_at')
+    list_filter = ('is_active', 'is_public', 'requires_auth', 'priority', 'created_at')
+    search_fields = ('title', 'message')
+    ordering = ('-priority', 'display_order', '-created_at')
+
+    fieldsets = (
+        ('Content', {
+            'fields': ('title', 'message', 'icon')
+        }),
+        ('Targeting', {
+            'fields': ('is_public', 'target_users', 'requires_auth', 'required_role')
+        }),
+        ('Visibility Settings', {
+            'fields': ('is_active', 'priority', 'display_order')
+        }),
+        ('Time-based Visibility', {
+            'fields': ('show_start_date', 'show_end_date', 'show_days'),
+            'classes': ('collapse',)
+        }),
+        ('Metadata', {
+            'fields': ('is_read', 'read_at', 'created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+    readonly_fields = ('created_at', 'updated_at')
+    filter_horizontal = ('target_users',)
+
+    def target_users_count(self, obj):
+        if obj.is_public:
+            return "All Users"
+        return obj.target_users.count()
+    target_users_count.short_description = "Target Users"
+
+    def requires_auth_display(self, obj):
+        return "Yes" if obj.requires_auth else "No"
+    requires_auth_display.short_description = "Requires Auth"
+
+
+@admin.register(BusinessStatus)
+class BusinessStatusAdmin(admin.ModelAdmin):
+    """Admin for business status management."""
+    list_display = ('name', 'status', 'is_active', 'priority', 'time_range', 'days_display', 'special_date_display')
+    list_filter = ('status', 'is_active', 'is_recurring', 'days_of_week')
+    search_fields = ('name', 'description')
+    ordering = ('-priority', '-created_at')
+
+    fieldsets = (
+        ('Basic Information', {
+            'fields': ('name', 'description', 'status')
+        }),
+        ('Schedule', {
+            'fields': ('start_time', 'end_time', 'days_of_week')
+        }),
+        ('Special Dates', {
+            'fields': ('special_date', 'is_recurring')
+        }),
+        ('Settings', {
+            'fields': ('is_active', 'priority')
+        }),
+        ('Metadata', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+    readonly_fields = ('created_at', 'updated_at')
+
+    def time_range(self, obj):
+        if obj.start_time and obj.end_time:
+            return f"{obj.start_time} - {obj.end_time}"
+        return "All day"
+    time_range.short_description = "Time Range"
+
+    def days_display(self, obj):
+        if not obj.days_of_week:
+            return "All days"
+        day_names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+        days = [day_names[d] for d in obj.days_of_week if d < len(day_names)]
+        return ", ".join(days)
+    days_display.short_description = "Days"
+
+    def special_date_display(self, obj):
+        if not obj.special_date:
+            return "-"
+        recurring = " (recurring)" if obj.is_recurring else ""
+        return f"{obj.special_date}{recurring}"
+    special_date_display.short_description = "Special Date"
+
+
+# ======================================================
+# NAVIGATION PREVIEW VIEW
+# ======================================================
+
+class NavigationPreviewAdmin(admin.ModelAdmin):
+    """Custom admin view for previewing navigation output."""
+
+    def get_urls(self):
+        urls = super().get_urls()
+        custom_urls = [
+            path('navigation-preview/', self.admin_site.admin_view(self.navigation_preview_view), name='navigation_preview'),
+        ]
+        return custom_urls + urls
+
+    def navigation_preview_view(self, request):
+        """Preview navigation as it would appear to users."""
+        from django.template import Template, Context
+        from django.utils import timezone
+        from menu.models import NavGroup, NavItem
+
+        # Get current time for visibility checks
+        current_time = timezone.now()
+        current_date = current_time.date()
+
+        # Simulate different user contexts
+        contexts = [
+            {'name': 'Anonymous User', 'user': None, 'device': 'desktop'},
+            {'name': 'Authenticated User', 'user': type('MockUser', (), {'is_authenticated': True, 'role': None})(), 'device': 'desktop'},
+            {'name': 'Mobile User', 'user': None, 'device': 'mobile'},
+        ]
+
+        preview_data = []
+
+        for context in contexts:
+            visible_groups = []
+            for group in NavGroup.objects.filter(is_active=True).order_by('display_order'):
+                visible_items = []
+                for item in group.items.filter(is_active=True).order_by('display_order'):
+                    if item.is_visible(
+                        user=context['user'],
+                        current_time=current_time.time(),
+                        device=context['device']
+                    ):
+                        visible_items.append({
+                            'name': item.name,
+                            'url': item.url,
+                            'icon': item.icon,
+                        })
+
+                if visible_items:  # Only show groups with visible items
+                    visible_groups.append({
+                        'name': group.name,
+                        'items': visible_items
+                    })
+
+            preview_data.append({
+                'context': context['name'],
+                'groups': visible_groups
+            })
+
+        # Render preview template
+        template = Template("""
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Navigation Preview - Django Admin</title>
+            <style>
+                body { font-family: Arial, sans-serif; margin: 20px; }
+                .context { margin-bottom: 30px; border: 1px solid #ddd; padding: 15px; }
+                .group { margin-bottom: 15px; }
+                .group h3 { margin: 0 0 10px 0; color: #333; }
+                .item { display: inline-block; margin: 5px; padding: 8px 12px; background: #f8f9fa; border-radius: 4px; }
+                .item a { text-decoration: none; color: #007bff; }
+                .icon { margin-right: 5px; }
+            </style>
+        </head>
+        <body>
+            <h1>Navigation Preview</h1>
+            <p><a href="{% url 'admin:index' %}">← Back to Admin</a></p>
+
+            {% for preview in preview_data %}
+            <div class="context">
+                <h2>{{ preview.context }}</h2>
+                {% for group in preview.groups %}
+                <div class="group">
+                    <h3>{{ group.name }}</h3>
+                    {% for item in group.items %}
+                    <div class="item">
+                        <a href="{{ item.url }}">
+                            <span class="icon">{{ item.icon }}</span>
+                            {{ item.name }}
+                        </a>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endfor %}
+                {% if not preview.groups %}
+                <p><em>No navigation items visible for this context.</em></p>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </body>
+        </html>
+        """)
+
+        context = Context({
+            'preview_data': preview_data,
+        })
+
+        return self.admin_site.admin_view(lambda r: None)(request) or type('Response', (), {
+            'content': template.render(context).encode(),
+            'status_code': 200,
+            'content_type': 'text/html',
+        })()
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        return super().changelist_view(request, extra_context)
 

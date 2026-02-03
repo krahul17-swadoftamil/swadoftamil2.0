@@ -26,14 +26,21 @@ def initialize_firebase():
         return False
 
     required_fields = ['project_id', 'private_key', 'client_email']
-    missing_fields = [field for field in required_fields if not settings.FIREBASE_CONFIG.get(field)]
+    config = settings.FIREBASE_CONFIG
 
-    if missing_fields:
-        logger.warning(f"Missing Firebase config fields: {missing_fields} - Firebase features will be disabled")
+    # Check if any required fields are missing or have placeholder values
+    missing_or_placeholder = []
+    for field in required_fields:
+        value = config.get(field)
+        if not value or str(value).startswith('your-') or str(value) == '':
+            missing_or_placeholder.append(field)
+
+    if missing_or_placeholder:
+        logger.warning(f"Firebase config fields missing or have placeholder values: {missing_or_placeholder} - Firebase features will be disabled")
         return False
 
     try:
-        cred = credentials.Certificate(settings.FIREBASE_CONFIG)
+        cred = credentials.Certificate(config)
         firebase_admin.initialize_app(cred)
         logger.info("✅ Firebase Admin SDK initialized successfully")
         return True

@@ -2,6 +2,7 @@ from rest_framework import serializers
 from django.conf import settings
 from django.db import transaction
 from django.core.exceptions import ValidationError
+import re
 
 from .models import (
     Order,

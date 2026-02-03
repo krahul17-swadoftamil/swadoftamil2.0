@@ -14,7 +14,7 @@ from orders.models import (
     OrderAddon,
     OrderEvent,
 )
-from menu.models import Combo, PreparedItem
+from menu.models import Combo, PreparedItem, Notification
 from snacks.models import Snack
 from ingredients.models import Ingredient
 from accounts.models import Customer
@@ -214,6 +214,24 @@ def create_order_events(order: Order, is_scheduled: bool):
         action=Order.STATUS_PLACED,
         note="Order placed" + (" (scheduled)" if is_scheduled else "")
     )
+
+    # Create user notification for order confirmation
+    try:
+        # Try to find customer by phone number
+        customer = Customer.objects.filter(phone=order.customer_phone).first()
+        if customer:
+            Notification.objects.create(
+                title="Order Placed Successfully! 🎉",
+                message=f"Your order #{order.order_number} has been placed successfully. We'll start preparing it soon!",
+                icon="✅",
+                is_public=True,  # Make order confirmations public so guests can see them
+                requires_auth=False,  # Don't require authentication
+                priority=10,
+                target_users=[customer]
+            )
+    except Exception as e:
+        # Don't fail order creation if notification fails
+        print(f"Failed to create order notification: {e}")
 
     # For immediate orders, auto-confirm but don't prepare yet
     # Preparation is handled separately by prepare_order()

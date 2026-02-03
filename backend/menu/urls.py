@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from menu.views import PreparedItemViewSet, ComboViewSet, MarketingOfferViewSet, SubscriptionPlanViewSet, SubscriptionViewSet
+from menu.views import PreparedItemViewSet, ComboViewSet, MarketingOfferViewSet, SubscriptionPlanViewSet, SubscriptionViewSet, NavGroupViewSet, NavItemViewSet, NotificationViewSet, BusinessStatusViewSet, NavbarViewSet
 
 
 # ======================================================
@@ -33,6 +33,31 @@ router.register(
     r"subscriptions",
     SubscriptionViewSet,
     basename="subscription"
+)
+router.register(
+    r"nav-groups",
+    NavGroupViewSet,
+    basename="nav-group"
+)
+router.register(
+    r"nav-items",
+    NavItemViewSet,
+    basename="nav-item"
+)
+router.register(
+    r"notifications",
+    NotificationViewSet,
+    basename="notification"
+)
+router.register(
+    r"business-status",
+    BusinessStatusViewSet,
+    basename="business-status"
+)
+router.register(
+    r"navbar",
+    NavbarViewSet,
+    basename="navbar"
 )
 
 

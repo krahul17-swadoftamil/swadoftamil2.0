@@ -1,12 +1,12 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+import { HelmetProvider } from "react-helmet-async";
 
 import App from "./App";
 
 /* ================= CONTEXT PROVIDERS ================= */
 import { ThemeProvider } from "./context/ThemeContext";
-import { CartProvider } from "./context/CartContext";
 
 /* ================= GLOBAL STYLES ================= */
 import "./index.css";
@@ -14,12 +14,12 @@ import "./index.css";
 /* ================= BOOTSTRAP APP ================= */
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <BrowserRouter>
-      <ThemeProvider>
-        <CartProvider>
+    <ThemeProvider>
+      <HelmetProvider>
+        <BrowserRouter>
           <App />
-        </CartProvider>
-      </ThemeProvider>
-    </BrowserRouter>
+        </BrowserRouter>
+      </HelmetProvider>
+    </ThemeProvider>
   </React.StrictMode>
 );

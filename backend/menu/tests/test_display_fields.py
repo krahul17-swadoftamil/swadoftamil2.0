@@ -28,15 +28,16 @@ class ComboDisplayFieldsTest(APITestCase):
             name="Test Sambar",
             unit="ml",
             serving_size=100,
+            selling_price=50,
             main_image=upload,
         )
 
-        self.combo = Combo.objects.create(name="Test Combo", selling_price=100, serve_person=1)
+        self.combo = Combo.objects.create(name="Test Combo", selling_price=100, serve_persons=1)
         ComboItem.objects.create(combo=self.combo, prepared_item=self.pi, quantity=1)
 
     def test_combo_item_display_fields(self):
         client = APIClient()
-        resp = client.get("/api/combos/")
+        resp = client.get("/api/menu/combos/")
         self.assertEqual(resp.status_code, 200)
         data = resp.json()
         self.assertTrue(len(data) > 0)
@@ -44,10 +45,10 @@ class ComboDisplayFieldsTest(APITestCase):
         self.assertTrue(len(items) > 0)
         it = items[0]
 
-        # Assert serializer returns display_quantity, unit, and image key
+        # Assert serializer returns display_quantity, unit, and images key
         self.assertIn("display_quantity", it)
         self.assertIn("unit", it)
-        self.assertIn("image", it)
+        self.assertIn("images", it)
 
         # display_quantity should be non-null and numeric > 0 when serving_size and quantity exist
         self.assertIsNotNone(it["display_quantity"])
@@ -59,6 +60,6 @@ class ComboDisplayFieldsTest(APITestCase):
         # unit must be present and match expected choices
         self.assertIn(it["unit"], ["pcs", "ml", "gm"])
 
-        # image can be None when PIL not available; if present, should be a string
-        if it["image"] is not None:
-            self.assertIsInstance(it["image"], str)
+        # images can be None when PIL not available; if present, should be a list
+        if it["images"] is not None:
+            self.assertIsInstance(it["images"], list)

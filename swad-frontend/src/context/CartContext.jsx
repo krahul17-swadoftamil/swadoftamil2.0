@@ -1,328 +1,697 @@
 import {
   createContext,
   useContext,
-  useReducer,
-  useMemo,
+  useState,
   useEffect,
-  useRef,
+  useCallback,
 } from "react";
-import { api } from "../api";
+import api from "../api";
 import { useLastOrder } from "../hooks/useLastOrder";
 import { useOrderCount } from "../hooks/useOrderCount";
+import {
+  ensureCartStructure,
+  validateCartItem,
+  createCartPayload,
+  normalizeCartItem,
+} from "../utils/cartUtils";
+import { useAuth } from "./AuthContext";
 
 /* ======================================================
-   CartContext — FINAL (Order API Aligned)
+   CartContext — API-Driven Cart System
 ====================================================== */
 
 const CartContext = createContext(null);
 
-/* ================= INITIAL STATE ================= */
-
-const initialState = {
-  combos: [],
-  items: [],
-  snacks: [],
-  checkoutOpen: false,
-  isPlacingOrder: false,
-  lastAddedItem: null, // For animation
-};
-
-/* ================= HELPERS ================= */
-
-const normalize = (obj) => ({
-  id: obj.id,
-  name: obj.name,
-  price: Math.round(Number(obj.selling_price ?? obj.price ?? 0)),
-  image: obj.image ?? null,
-});
-
-const upsert = (list, item, qty) => {
-  if (qty <= 0) return list.filter((x) => x.id !== item.id);
-  const exists = list.find((x) => x.id === item.id);
-  return exists
-    ? list.map((x) => (x.id === item.id ? { ...x, qty } : x))
-    : [...list, { ...item, qty }];
-};
-
-const inc = (list, id) =>
-  list.map((x) => (x.id === id ? { ...x, qty: x.qty + 1 } : x));
-
-const dec = (list, id) =>
-  list
-    .map((x) => (x.id === id ? { ...x, qty: x.qty - 1 } : x))
-    .filter((x) => x.qty > 0);
-
-/* ================= REDUCER ================= */
-
-function reducer(state, action) {
-  switch (action.type) {
-    /* COMBOS */
-    case "SET_COMBO":
-      return { ...state, combos: upsert(state.combos, action.item, action.qty) };
-    case "INC_COMBO":
-      return { ...state, combos: inc(state.combos, action.id) };
-    case "DEC_COMBO":
-      return { ...state, combos: dec(state.combos, action.id) };
-    case "REMOVE_COMBO":
-      return { ...state, combos: state.combos.filter((x) => x.id !== action.id) };
-
-    /* ITEMS */
-    case "SET_ITEM":
-      return { ...state, items: upsert(state.items, action.item, action.qty) };
-    case "INC_ITEM":
-      return { ...state, items: inc(state.items, action.id) };
-    case "DEC_ITEM":
-      return { ...state, items: dec(state.items, action.id) };
-    case "REMOVE_ITEM":
-      return { ...state, items: state.items.filter((x) => x.id !== action.id) };
-
-    /* SNACKS */
-    case "SET_SNACK":
-      return { ...state, snacks: upsert(state.snacks, action.item, action.qty) };
-    case "INC_SNACK":
-      return { ...state, snacks: inc(state.snacks, action.id) };
-    case "DEC_SNACK":
-      return { ...state, snacks: dec(state.snacks, action.id) };
-    case "REMOVE_SNACK":
-      return { ...state, snacks: state.snacks.filter((x) => x.id !== action.id) };
-
-    /* CHECKOUT */
-    case "OPEN_CHECKOUT":
-      return { ...state, checkoutOpen: true };
-    case "CLOSE_CHECKOUT":
-      return { ...state, checkoutOpen: false };
-
-    /* ORDER */
-    case "ORDER_START":
-      return { ...state, isPlacingOrder: true };
-    case "ORDER_SUCCESS":
-      return { 
-        ...initialState, 
-        checkoutOpen: state.checkoutOpen // Keep checkout open for success feedback
-      };
-    case "ORDER_END":
-      return { ...state, isPlacingOrder: false };
-
-    /* ANIMATION */
-    case "ITEM_ADDED":
-      return { ...state, lastAddedItem: action.item };
-    case "CLEAR_ANIMATION":
-      return { ...state, lastAddedItem: null };
-
-    default:
-      return state;
-  }
-}
-
 /* ================= PROVIDER ================= */
 
-export function CartProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, initialState);
-  const saveTimer = useRef(null);
+export function CartProvider({ children, onAuthRequired }) {
+  const [cart, setCart] = useState({
+    items: [],
+    combos: [],
+    snacks: [],
+    total: 0,
+    itemCount: 0,
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const [lastAddedItem, setLastAddedItem] = useState(null);
+  const [pendingCheckout, setPendingCheckout] = useState(false);
+
+  const { isAuthenticated, checking } = useAuth();
+
   const { saveLastOrder } = useLastOrder();
   const { incrementOrderCount } = useOrderCount();
 
-  /* ---------- SELECTORS ---------- */
+  /* ---------- UPDATE CART STATE ---------- */
+  const mergeCartBuckets = (baseItems, incomingItems) => {
+    const merged = new Map();
+    (baseItems || []).forEach((item) => merged.set(String(item.id), item));
+    (incomingItems || []).forEach((item) => merged.set(String(item.id), item));
+    return Array.from(merged.values());
+  };
 
-  const itemCount = useMemo(
-    () =>
-      [...state.combos, ...state.items, ...state.snacks].reduce(
-        (s, x) => s + x.qty,
-        0
-      ),
-    [state]
-  );
+  const mergeCartState = (prevCart, incomingCart) => {
+    const base = ensureCartStructure(prevCart || {});
+    const incoming = ensureCartStructure(incomingCart || {});
+    const merged = {
+      ...base,
+      items: mergeCartBuckets(base.items, incoming.items),
+      combos: mergeCartBuckets(base.combos, incoming.combos),
+      snacks: mergeCartBuckets(base.snacks, incoming.snacks),
+    };
+    return ensureCartStructure(merged);
+  };
 
-  const total = useMemo(
-    () =>
-      [...state.combos, ...state.items, ...state.snacks].reduce(
-        (s, x) => s + x.price * x.qty,
-        0
-      ),
-    [state]
-  );
+  const updateCartState = useCallback((response, options = {}) => {
+    setCart((prev) => {
+      const incoming = ensureCartStructure(response || {});
+      const updatedCart = options.merge
+        ? mergeCartState(prev, incoming)
+        : incoming;
+      console.log("Updating cart state with:", updatedCart);
+      return updatedCart;
+    });
+  }, []);
 
-  // Free delivery threshold
-  const FREE_DELIVERY_THRESHOLD = 200;
-  const freeDeliveryProgress = useMemo(() => {
-    if (total >= FREE_DELIVERY_THRESHOLD) return null;
-    return FREE_DELIVERY_THRESHOLD - total;
-  }, [total]);
+  /* ---------- FETCH CART ---------- */
 
-  // Suggested add-ons (simple logic - could be more sophisticated)
-  const suggestedAddons = useMemo(() => {
-    if (!state.snacks.length && total > 50) {
-      return [
-        { type: 'snack', name: 'Chutney', price: 25, reason: 'Perfect with idlis' },
-        { type: 'snack', name: 'Extra Sambar', price: 30, reason: 'More authentic taste' }
-      ];
+  const fetchCart = useCallback(async () => {
+    try {
+      setLoading(true);
+      const response = await api.get("/orders/cart/");
+      console.log("Fetched cart:", response.data);
+      updateCartState(response.data);
+      setError(null);
+    } catch (err) {
+      console.error("Cart fetch error:", err);
+      setError("Failed to load cart");
+      console.error("Cart fetch error:", err);
+    } finally {
+      setLoading(false);
     }
-    return [];
-  }, [state.snacks, total]);
+  }, [updateCartState]);
 
-  /* ---------- ADD WITH ANIMATION ---------- */
+  useEffect(() => {
+    fetchCart();
+  }, [fetchCart]);
 
-  const addCombo = (combo, qty = 1) => {
-    dispatch({ type: "SET_COMBO", item: normalize(combo), qty });
-    dispatch({ type: "ITEM_ADDED", item: normalize(combo) });
+  // Debug cart state changes
+  useEffect(() => {
+    console.log("CartContext cart state changed:", cart);
+    console.log("Cart items:", cart.items);
+    console.log("Cart combos:", cart.combos);
+    console.log("Cart snacks:", cart.snacks);
+    console.log("Cart total:", cart.total);
+    console.log("Cart itemCount:", cart.itemCount);
+  }, [cart]);
+
+  /* ---------- ADD ITEM ---------- */
+
+  const addItem = async (item) => {
+    try {
+      console.log("Adding item:", item);
+      
+      // Validate using utility
+      const validation = validateCartItem(item, "item");
+      if (!validation.valid) {
+        throw new Error(validation.errors.join("; "));
+      }
+
+      const payload = createCartPayload(item, "item");
+      
+      console.log("Item payload:", payload);
+      const optimisticCart = {
+        ...cart,
+        items: [...(cart.items || []), normalizeCartItem(item, "item")],
+      };
+      updateCartState(optimisticCart, { merge: true });
+
+      const response = await api.post("/orders/cart/", payload);
+      console.log("Add item response:", response.data);
+      updateCartState(response.data, { merge: true });
+      setLastAddedItem(item);
+      setTimeout(() => setLastAddedItem(null), 2000);
+    } catch (err) {
+      console.error("Failed to add item:", err);
+      setError(`Failed to add item: ${err.message}`);
+    }
   };
 
-  const addItem = (item, qty = 1) => {
-    dispatch({ type: "SET_ITEM", item: normalize(item), qty });
-    dispatch({ type: "ITEM_ADDED", item: normalize(item) });
+  const addCombo = async (combo) => {
+    try {
+      console.log("==== ADDING COMBO ====");
+      console.log("Raw combo object:", combo);
+      console.table(combo);
+      
+      // PRE-FLIGHT CHECK - ensure combo has an id
+      if (!combo || typeof combo !== 'object') {
+        throw new Error("Combo must be an object");
+      }
+      
+      if (!combo.id) {
+        console.error("❌ CRITICAL: Combo has no id field!");
+        console.error("Combo keys:", Object.keys(combo || {}));
+        console.error("Full combo object:", JSON.stringify(combo, null, 2));
+        
+        // Try to extract id from any possible field
+        const possibleIds = [combo.id, combo.pk, combo.ID, combo.itemId, combo.product_id];
+        const foundId = possibleIds.find(id => id !== undefined && id !== null);
+        
+        if (foundId) {
+          console.warn(`⚠️ Found ID in alternate field: ${foundId}`);
+          combo.id = foundId;
+        } else {
+          throw new Error(`Combo object has no ID field. Available keys: ${Object.keys(combo).join(', ')}`);
+        }
+      }
+      
+      console.log("Combo ID verified:", combo.id, "Type:", typeof combo.id);
+      console.log("Combo name:", combo.name);
+      console.log("Combo selling_price:", combo.selling_price);
+      
+      // Validate using utility
+      const validation = validateCartItem(combo, "combo");
+      console.log("Validation result:", validation);
+      
+      if (!validation.valid) {
+        throw new Error(validation.errors.join("; "));
+      }
+
+      const payload = createCartPayload(combo, "combo");
+      
+      console.log("✅ Final payload to send:", JSON.stringify(payload, null, 2));
+      
+      // OPTIMISTIC UPDATE - update UI immediately before API response
+      console.log("📱 Optimistic update: adding combo to cart");
+      const optimisticCart = {
+        ...cart,
+        combos: [...(cart.combos || []), {
+          id: combo.id,
+          type: "combo",
+          name: combo.name,
+          price: Number(combo.selling_price || 0),
+          image: combo.image_url || combo.image || "",
+          qty: 1
+        }]
+      };
+      optimisticCart.itemCount = (optimisticCart.itemCount || 0) + 1;
+      optimisticCart.total = (optimisticCart.total || 0) + Number(combo.selling_price || 0);
+      updateCartState(optimisticCart, { merge: true });
+      console.log("📱 Optimistic cart:", optimisticCart);
+      
+      // Make actual API call
+      const response = await api.post("/orders/cart/", payload);
+      console.log("✅ Add combo response:", response.data);
+      
+      // Update with actual response from backend
+      updateCartState(response.data, { merge: true });
+      setLastAddedItem(combo);
+      setTimeout(() => setLastAddedItem(null), 2000);
+    } catch (err) {
+      console.error("❌ Failed to add combo:", err);
+      console.error("Error details:", err.response?.data || err.message);
+      setError(`Failed to add combo: ${err.message}`);
+      
+      // KEEP optimistic update visible on error
+      // Don't refetch - let user see what they added
+      // The item will be persisted next time they refresh or API succeeds
+      console.log("📱 Keeping optimistic update visible. Item will sync when API works.");
+    }
   };
 
-  const addSnack = (snack, qty = 1) => {
-    dispatch({ type: "SET_SNACK", item: normalize(snack), qty });
-    dispatch({ type: "ITEM_ADDED", item: normalize(snack) });
+  const addSnack = async (snack) => {
+    try {
+      console.log("==== ADDING SNACK ====");
+      console.log("Raw snack object:", snack);
+      console.table(snack);
+      
+      // PRE-FLIGHT CHECK
+      if (!snack || typeof snack !== 'object') {
+        throw new Error("Snack must be an object");
+      }
+      
+      if (!snack.id) {
+        console.error("❌ CRITICAL: Snack has no id field!");
+        console.error("Snack keys:", Object.keys(snack || {}));
+        
+        const possibleIds = [snack.id, snack.pk, snack.ID, snack.itemId, snack.product_id];
+        const foundId = possibleIds.find(id => id !== undefined && id !== null);
+        
+        if (foundId) {
+          console.warn(`⚠️ Found ID in alternate field: ${foundId}`);
+          snack.id = foundId;
+        } else {
+          throw new Error(`Snack object has no ID field. Available keys: ${Object.keys(snack).join(', ')}`);
+        }
+      }
+      
+      console.log("Snack ID verified:", snack.id);
+      
+      // Validate using utility
+      const validation = validateCartItem(snack, "snack");
+      if (!validation.valid) {
+        throw new Error(validation.errors.join("; "));
+      }
+
+      const payload = createCartPayload(snack, "snack");
+      
+      console.log("✅ Final snack payload:", JSON.stringify(payload, null, 2));
+      
+      // OPTIMISTIC UPDATE
+      console.log("📱 Optimistic update: adding snack to cart");
+      const optimisticCart = {
+        ...cart,
+        snacks: [...(cart.snacks || []), {
+          id: snack.id,
+          type: "snack",
+          name: snack.name,
+          price: Number(snack.selling_price || snack.price || 0),
+          image: snack.image_url || snack.image || "",
+          qty: 1
+        }]
+      };
+      optimisticCart.itemCount = (optimisticCart.itemCount || 0) + 1;
+      optimisticCart.total = (optimisticCart.total || 0) + Number(snack.selling_price || snack.price || 0);
+      updateCartState(optimisticCart, { merge: true });
+      
+      const response = await api.post("/orders/cart/", payload);
+      console.log("✅ Add snack response:", response.data);
+      updateCartState(response.data, { merge: true });
+      setLastAddedItem(snack);
+      setTimeout(() => setLastAddedItem(null), 2000);
+    } catch (err) {
+      console.error("❌ Failed to add snack:", err);
+      console.error("Error details:", err.response?.data || err.message);
+      setError(`Failed to add snack: ${err.message}`);
+      
+      // KEEP optimistic update visible on error
+      console.log("📱 Keeping optimistic update visible. Item will sync when API works.");
+    }
+  };
+
+  /* ---------- MODIFY QUANTITY ---------- */
+
+  const resolveId = (input) => {
+    if (input && typeof input === "object") {
+      return (
+        input.id ??
+        input.item_id ??
+        input.pk ??
+        input.ID ??
+        input.itemId ??
+        input.product_id
+      );
+    }
+    return input;
+  };
+
+  const incItem = async (itemOrId) => {
+    const id = resolveId(itemOrId);
+    const item = typeof itemOrId === "object" ? itemOrId : null;
+    console.log("CartContext incItem called with id:", id, "type:", typeof id);
+    const payload = {
+      type: "item",
+      id,
+      action: "inc",
+    };
+    console.log("incItem payload:", payload);
+    console.log("Current cart.items before inc:", cart.items);
+    try {
+      const response = await api.put("/orders/cart/", payload);
+      console.log("Inc item response:", response.data);
+      updateCartState(response.data, { merge: true });
+    } catch (err) {
+      console.error("Failed to increment item:", err);
+      console.error("Inc item error response:", err.response?.data);
+      if (err.response?.status === 404 && item) {
+        try {
+          const addPayload = createCartPayload(item, "item");
+          const response = await api.post("/orders/cart/", addPayload);
+          updateCartState(response.data, { merge: true });
+          return;
+        } catch (addErr) {
+          console.error("Fallback add item failed:", addErr);
+        }
+      }
+      setError("Failed to increment item");
+    }
+  };
+
+  const decItem = async (itemOrId) => {
+    const id = resolveId(itemOrId);
+    console.log("CartContext decItem called with id:", id, "type:", typeof id);
+    const payload = {
+      type: "item",
+      id,
+      action: "dec",
+    };
+    console.log("decItem payload:", payload);
+    console.log("Current cart.items before dec:", cart.items);
+    try {
+      const response = await api.put("/orders/cart/", payload);
+      console.log("Dec item response:", response.data);
+      updateCartState(response.data);
+    } catch (err) {
+      console.error("Failed to decrement item:", err);
+      console.error("Dec item error response:", err.response?.data);
+      if (err.response?.status === 404) {
+        fetchCart();
+        return;
+      }
+      setError("Failed to decrement item");
+    }
+  };
+
+  const removeItem = async (id) => {
+    console.log("CartContext removeItem called with id:", id);
+    try {
+      const response = await api.delete("/orders/cart/", {
+        data: { type: "item", id },
+      });
+      console.log("Remove item response:", response.data);
+      updateCartState(response.data);
+    } catch (err) {
+      console.error("Failed to remove item:", err);
+      setError("Failed to remove item");
+    }
+  };
+
+  const incCombo = async (itemOrId) => {
+    const id = resolveId(itemOrId);
+    const item = typeof itemOrId === "object" ? itemOrId : null;
+    console.log("CartContext incCombo called with id:", id, "type:", typeof id);
+    const payload = {
+      type: "combo",
+      id,
+      action: "inc",
+    };
+    console.log("incCombo payload:", payload);
+    console.log("Current cart.combos before inc:", cart.combos);
+    try {
+      const response = await api.put("/orders/cart/", payload);
+      console.log("Inc combo response:", response.data);
+      updateCartState(response.data, { merge: true });
+    } catch (err) {
+      console.error("Failed to increment combo:", err);
+      console.error("Inc combo error response:", err.response?.data);
+      if (err.response?.status === 404 && item) {
+        try {
+          const addPayload = createCartPayload(item, "combo");
+          const response = await api.post("/orders/cart/", addPayload);
+          updateCartState(response.data, { merge: true });
+          return;
+        } catch (addErr) {
+          console.error("Fallback add combo failed:", addErr);
+        }
+      }
+      setError("Failed to increment combo");
+    }
+  };
+
+  const decCombo = async (itemOrId) => {
+    const id = resolveId(itemOrId);
+    console.log("CartContext decCombo called with id:", id, "type:", typeof id);
+    const payload = {
+      type: "combo",
+      id,
+      action: "dec",
+    };
+    console.log("decCombo payload:", payload);
+    console.log("Current cart.combos before dec:", cart.combos);
+    try {
+      const response = await api.put("/orders/cart/", payload);
+      console.log("Dec combo response:", response.data);
+      updateCartState(response.data);
+    } catch (err) {
+      console.error("Failed to decrement combo:", err);
+      console.error("Dec combo error response:", err.response?.data);
+      if (err.response?.status === 404) {
+        fetchCart();
+        return;
+      }
+      setError("Failed to decrement combo");
+    }
+  };
+
+  const removeCombo = async (id) => {
+    console.log("CartContext removeCombo called with id:", id);
+    try {
+      const response = await api.delete("/orders/cart/", {
+        data: { type: "combo", id },
+      });
+      console.log("Remove combo response:", response.data);
+      updateCartState(response.data);
+    } catch (err) {
+      console.error("Failed to remove combo:", err);
+      setError("Failed to remove combo");
+    }
+  };
+
+  const incSnack = async (itemOrId) => {
+    const id = resolveId(itemOrId);
+    const item = typeof itemOrId === "object" ? itemOrId : null;
+    console.log("CartContext incSnack called with id:", id, "type:", typeof id);
+    const payload = {
+      type: "snack",
+      id,
+      action: "inc",
+    };
+    console.log("incSnack payload:", payload);
+    console.log("Current cart.snacks before inc:", cart.snacks);
+    try {
+      const response = await api.put("/orders/cart/", payload);
+      console.log("Inc snack response:", response.data);
+      updateCartState(response.data, { merge: true });
+    } catch (err) {
+      console.error("Failed to increment snack:", err);
+      console.error("Inc snack error response:", err.response?.data);
+      if (err.response?.status === 404 && item) {
+        try {
+          const addPayload = createCartPayload(item, "snack");
+          const response = await api.post("/orders/cart/", addPayload);
+          updateCartState(response.data, { merge: true });
+          return;
+        } catch (addErr) {
+          console.error("Fallback add snack failed:", addErr);
+        }
+      }
+      setError("Failed to increment snack");
+    }
+  };
+
+  const decSnack = async (itemOrId) => {
+    const id = resolveId(itemOrId);
+    console.log("CartContext decSnack called with id:", id, "type:", typeof id);
+    const payload = {
+      type: "snack",
+      id,
+      action: "dec",
+    };
+    console.log("decSnack payload:", payload);
+    console.log("Current cart.snacks before dec:", cart.snacks);
+    try {
+      const response = await api.put("/orders/cart/", payload);
+      console.log("Dec snack response:", response.data);
+      updateCartState(response.data);
+    } catch (err) {
+      console.error("Failed to decrement snack:", err);
+      console.error("Dec snack error response:", err.response?.data);
+      if (err.response?.status === 404) {
+        fetchCart();
+        return;
+      }
+      setError("Failed to decrement snack");
+    }
+  };
+
+  const removeSnack = async (id) => {
+    console.log("CartContext removeSnack called with id:", id);
+    try {
+      const response = await api.delete("/orders/cart/", {
+        data: { type: "snack", id },
+      });
+      console.log("Remove snack response:", response.data);
+      updateCartState(response.data);
+    } catch (err) {
+      console.error("Failed to remove snack:", err);
+      setError("Failed to remove snack");
+    }
   };
 
   /* ---------- CHECKOUT ---------- */
 
-  const openCheckout = () => dispatch({ type: "OPEN_CHECKOUT" });
-  const closeCheckout = () => dispatch({ type: "CLOSE_CHECKOUT" });
+  const closeCheckout = () => setCheckoutOpen(false);
+
+  useEffect(() => {
+    if (pendingCheckout && isAuthenticated) {
+      setCheckoutOpen(true);
+      setPendingCheckout(false);
+    }
+  }, [pendingCheckout, isAuthenticated]);
+
+  const openCheckoutWithAuth = () => {
+    if (checking || !isAuthenticated) {
+      setPendingCheckout(true);
+      onAuthRequired?.();
+      return;
+    }
+    setCheckoutOpen(true);
+  };
+
+  const clearPendingCheckout = () => setPendingCheckout(false);
 
   /* ---------- PLACE ORDER ---------- */
 
   const placeOrderAsync = async (customer) => {
-    // ✔ Guard: prevent duplicate orders
-    if (!itemCount || state.isPlacingOrder) {
+    if (!cart.itemCount || isPlacingOrder) {
       throw new Error("Order is already being placed");
     }
 
-    dispatch({ type: "ORDER_START" });
+    setIsPlacingOrder(true);
 
     try {
+      const orderItems = [
+        ...cart.combos.map((c) => ({
+          type: "combo",
+          id: c.item_id || c.id,
+          quantity: c.quantity || c.qty,
+          addons: [],
+        })),
+        ...cart.items.map((i) => ({
+          type: "item",
+          id: i.item_id || i.id,
+          quantity: i.quantity || i.qty,
+          addons: [],
+        })),
+        ...cart.snacks.map((s) => ({
+          type: "snack",
+          id: s.item_id || s.id,
+          quantity: s.quantity || s.qty,
+          addons: [],
+        })),
+      ];
+
       const payload = {
-        combos: state.combos.map((c) => ({
-          id: c.id,
-          quantity: c.qty,
-        })),
-        items: state.items.map((i) => ({
-          id: i.id,
-          quantity: i.qty,
-        })),
-        snacks: state.snacks.map((s) => ({
-          snack_id: s.id,
-          quantity: s.qty,
-        })),
-        payment_method: "cod",
-        customer: {
-          phone: customer.phone,          // 🔒 mandatory
-          name: customer.name || "",
-          email: customer.email || "",
-          address: customer.address || "",
+        order: {
+          customer_phone: customer.phone,
+          customer_address: customer.address || "",
+          customer_name: customer.name || "",
+          payment_method: customer.payment_method || "cod",
         },
+        order_items: orderItems,
+        order_addons: [],
       };
 
       const order = await api.post("/orders/", payload);
-      
-      // ✔ Save last order for Smart Re-Order feature
+
       saveLastOrder({
-        combos: state.combos,
-        items: state.items,
-        snacks: state.snacks,
-        total: total,
+        combos: cart.combos,
+        items: cart.items,
+        snacks: cart.snacks,
+        total: cart.total,
       });
 
-      // ✔ Increment order count for loyalty tracking
       incrementOrderCount();
-      
-      // ✔ Clear cart IMMEDIATELY on success
-      dispatch({ type: "ORDER_SUCCESS" });
-      
+
+      window.dispatchEvent(new CustomEvent('orderPlaced'));
+
+      // Clear cart by fetching empty cart
+      setCart({
+        items: [],
+        combos: [],
+        snacks: [],
+        total: 0,
+        itemCount: 0,
+      });
+
       return order;
     } catch (error) {
-      // ✔ Don't clear cart on error—allow retry
-      dispatch({ type: "ORDER_END" });
+      setIsPlacingOrder(false);
       throw error;
+    } finally {
+      setIsPlacingOrder(false);
     }
   };
 
-  /* ---------- OPTIONAL CART AUTOSAVE ---------- */
+  /* ---------- CLEAR CART ---------- */
 
-  useEffect(() => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
+  const clearCart = async () => {
+    // Since backend doesn't have clear, we can remove all items one by one or assume frontend clears
+    setCart({
+      items: [],
+      combos: [],
+      snacks: [],
+      total: 0,
+      itemCount: 0,
+    });
+  };
 
-    saveTimer.current = setTimeout(() => {
-      if (!itemCount || state.isPlacingOrder) return;
+  /* ---------- CONTEXT VALUE ---------- */
 
-      api.post("/orders/cart/", {
-        total_amount: total,
-        lines: [
-          ...state.combos.map((c) => ({
-            type: "combo",
-            combo: c.id,
-            quantity: c.qty,
-            unit_price: c.price,
-          })),
-          ...state.items.map((i) => ({
-            type: "item",
-            item: i.id,
-            quantity: i.qty,
-            unit_price: i.price,
-          })),
-          ...state.snacks.map((s) => ({
-            type: "snack",
-            snack_id: s.id,
-            snack_name: s.name,
-            quantity: s.qty,
-            unit_price: s.price,
-          })),
-        ],
-      });
-    }, 800);
-
-    return () => clearTimeout(saveTimer.current);
-  }, [state, total, itemCount]);
-
-  /* ---------- CONTEXT API ---------- */
+  const subtotal = Number(cart.total) || 0;
+  const rawGstRate = Number(import.meta.env?.VITE_GST_RATE);
+  const normalizedGstRate = Number.isFinite(rawGstRate)
+    ? (rawGstRate > 1 ? rawGstRate / 100 : rawGstRate)
+    : 0.05;
+  const gstRate = Math.max(0, normalizedGstRate);
+  const gstAmount = Math.round(subtotal * gstRate * 100) / 100;
+  const totalWithGst = Math.round((subtotal + gstAmount) * 100) / 100;
 
   const value = {
-    cart: state,
+    cart,
+    loading,
+    error,
 
-    /* Add */
-    addCombo,
+    // Add functions
     addItem,
+    addCombo,
     addSnack,
 
-    /* Modify */
-    incCombo: (id) => dispatch({ type: "INC_COMBO", id }),
-    decCombo: (id) => dispatch({ type: "DEC_COMBO", id }),
-    removeCombo: (id) => dispatch({ type: "REMOVE_COMBO", id }),
+    // Modify functions
+    incItem,
+    decItem,
+    removeItem,
+    incCombo,
+    decCombo,
+    removeCombo,
+    incSnack,
+    decSnack,
+    removeSnack,
 
-    incItem: (id) => dispatch({ type: "INC_ITEM", id }),
-    decItem: (id) => dispatch({ type: "DEC_ITEM", id }),
-    removeItem: (id) => dispatch({ type: "REMOVE_ITEM", id }),
-
-    incSnack: (id) => dispatch({ type: "INC_SNACK", id }),
-    decSnack: (id) => dispatch({ type: "DEC_SNACK", id }),
-    removeSnack: (id) => dispatch({ type: "REMOVE_SNACK", id }),
-
-    /* Checkout */
-    checkoutOpen: state.checkoutOpen,
-    openCheckout,
+    // Checkout
+    checkoutOpen,
+    openCheckout: openCheckoutWithAuth,
     closeCheckout,
+    clearPendingCheckout,
 
-    /* Totals */
-    itemCount,
-    total,
+    // Totals
+    itemCount: cart.itemCount,
+    total: cart.total,
+    subtotal,
+    gstRate,
+    gstAmount,
+    totalWithGst,
+    snackCount: (cart.snacks || []).reduce((sum, s) => sum + (Number(s.qty) || 0), 0),
+    comboCount: (cart.combos || []).reduce((sum, c) => sum + (Number(c.qty) || 0), 0),
+    preparedCount: (cart.items || []).reduce((sum, i) => sum + (Number(i.qty) || 0), 0),
 
-    /* Free Delivery */
-    freeDeliveryProgress,
-    freeDeliveryThreshold: FREE_DELIVERY_THRESHOLD,
+    // Free delivery
+    freeDeliveryProgress: subtotal < 500 ? 500 - subtotal : null,
+    freeDeliveryThreshold: 500,
 
-    /* Suggestions */
-    suggestedAddons,
+    // Suggestions (placeholder)
+    suggestedAddons: [],
 
-    /* Animation */
-    lastAddedItem: state.lastAddedItem,
-    clearAnimation: () => dispatch({ type: "CLEAR_ANIMATION" }),
+    // Animation
+    lastAddedItem,
+    clearAnimation: () => setLastAddedItem(null),
 
-    /* Order */
+    // Order
     placeOrderAsync,
-    isPlacingOrder: state.isPlacingOrder,
-    clearCart: () => dispatch({ type: "ORDER_SUCCESS" }),
+    isPlacingOrder,
+    clearCart,
   };
 
   return (

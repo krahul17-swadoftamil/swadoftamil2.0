@@ -5,15 +5,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 
 from analytics.views import download_report
-
-"""
-Root URL Configuration — Swad of Tamil
-
-API-first backend powering:
-• React + Vite frontend
-• Kitchen & POS
-• ERP & ingredient discipline
-"""
+from menu.views import NavbarViewSet
 
 # ======================================================
 # SERVICE STATUS
@@ -22,6 +14,25 @@ API-first backend powering:
 def api_status(request):
     """Lightweight service availability endpoint"""
     return JsonResponse({"status": "open"})
+
+
+# ======================================================
+# API ROOT CONTRACT
+# ======================================================
+
+def api_root(request):
+    """
+    API ROOT CONTRACT — Single Entry Point
+
+    Returns the API structure for frontend consumption.
+    Frontend hits only this endpoint to discover all available APIs.
+    """
+    from django.http import JsonResponse
+    return JsonResponse({
+        "menu": "/api/menu/",
+        "snacks": "/api/snacks/",
+        "subscriptions": "/api/menu/subscription-plans/"
+    }, status=200)
 
 
 # ======================================================
@@ -61,6 +72,12 @@ urlpatterns = [
     path(
         "api/",
         include([
+
+            # API ROOT CONTRACT
+            path("", api_root),
+
+            # NAVBAR (SINGLE ENDPOINT)
+            path("navbar/", NavbarViewSet.as_view({'get': 'list'}), name="navbar"),
 
             # AUTH / ACCOUNTS
             path("auth/", include("accounts.urls")),

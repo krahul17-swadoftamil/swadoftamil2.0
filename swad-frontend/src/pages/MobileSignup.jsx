@@ -74,8 +74,9 @@ export default function MobileSignup() {
 
   /* ================= VERIFY OTP ================= */
   const handleVerifyOTP = async () => {
-    if (otp.length !== 4) {
-      setError("Enter 4-digit OTP");
+    const isValid = isDev ? otp.length === 4 || otp.length === 6 : otp.length === 6;
+    if (!isValid) {
+      setError("Enter 6-digit OTP");
       return;
     }
 
@@ -124,24 +125,25 @@ export default function MobileSignup() {
 
   /* ================= UI ================= */
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-background">
+    <div className="min-h-screen flex items-center justify-center p-4 bg-[radial-gradient(circle_at_top,_rgba(251,191,36,0.18),_transparent_55%)]">
       <div className="w-full max-w-md space-y-6">
 
         {/* LOGO */}
         <div className="text-center">
-          <h1 className="text-4xl font-bold text-accent">Swad</h1>
-          <p className="text-sm text-muted">Tamil Food Delivery</p>
+          <h1 className="text-4xl font-heading font-bold text-amber-700">Swad</h1>
+          <p className="text-sm text-muted-foreground">Tamil Food Delivery</p>
         </div>
 
         {/* CARD */}
-        <div className="bg-card p-6 rounded-3xl border border-subtle space-y-6">
+        <div className="relative bg-white/95 dark:bg-slate-950/95 p-6 rounded-3xl border border-amber-200/50 dark:border-amber-500/20 shadow-2xl space-y-6 overflow-hidden">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(251,191,36,0.2),_transparent_55%)] pointer-events-none" />
 
           {/* STEP: PHONE */}
           {step === "phone" && (
             <>
               <div>
-                <h2 className="text-xl font-bold">Get Started</h2>
-                <p className="text-sm text-muted">
+                <h2 className="text-xl font-heading font-semibold text-foreground">Get Started</h2>
+                <p className="text-sm text-muted-foreground">
                   Verify with OTP or continue with Google
                 </p>
               </div>
@@ -153,27 +155,27 @@ export default function MobileSignup() {
                 }
                 placeholder="10-digit mobile number"
                 inputMode="numeric"
-                className="w-full px-4 py-3 rounded-xl bg-surface border"
+                className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/60 dark:border-amber-500/20 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-amber-500/30"
               />
 
-              {error && <p className="text-sm text-red-400">{error}</p>}
-              {message && <p className="text-sm text-green-400">{message}</p>}
+              {error && <p className="text-sm text-rose-500">{error}</p>}
+              {message && <p className="text-sm text-emerald-600">{message}</p>}
 
               {/* GOOGLE */}
               <GoogleSignInButton postLoginRedirect={postLoginRedirect} />
 
-              <div className="text-center text-xs text-muted">OR</div>
+              <div className="text-center text-xs text-muted-foreground">OR</div>
 
               <button
                 onClick={handleSendOTP}
                 disabled={loading || phone.length !== 10}
-                className="w-full py-3 rounded-xl bg-accent text-black font-semibold disabled:opacity-50"
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-700 to-orange-700 text-white font-semibold disabled:opacity-50"
               >
                 Send OTP
               </button>
 
               {isDev && (
-                <div className="text-xs text-blue-400 text-center">
+                <div className="text-xs text-blue-500 text-center">
                   Dev OTP: <b>1234</b>
                 </div>
               )}
@@ -183,31 +185,31 @@ export default function MobileSignup() {
           {/* STEP: OTP */}
           {step === "otp" && (
             <>
-              <h2 className="text-xl font-bold">Verify OTP</h2>
+              <h2 className="text-xl font-heading font-semibold text-foreground">Verify OTP</h2>
 
               <input
                 value={otp}
                 onChange={(e) =>
-                  setOtp(e.target.value.replace(/\D/g, "").slice(0, 4))
+                  setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
                 }
-                placeholder="••••"
+                placeholder={isDev ? "1234 or 6-digit OTP" : "6-digit OTP"}
                 inputMode="numeric"
-                className="w-full px-4 py-3 text-center text-2xl rounded-xl bg-surface border"
+                className="w-full px-4 py-3 text-center text-2xl tracking-[0.3em] rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/60 dark:border-amber-500/20 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-amber-500/30"
               />
 
-              {error && <p className="text-sm text-red-400">{error}</p>}
+              {error && <p className="text-sm text-rose-500">{error}</p>}
 
               <button
                 onClick={handleVerifyOTP}
-                disabled={loading || otp.length !== 4}
-                className="w-full py-3 rounded-xl bg-accent text-black font-semibold"
+                disabled={loading}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-700 to-orange-700 text-white font-semibold"
               >
                 Verify OTP
               </button>
 
               <button
                 onClick={() => setStep("phone")}
-                className="w-full py-2 text-sm text-muted"
+                className="w-full py-2 text-sm text-muted-foreground"
               >
                 Change number
               </button>
@@ -217,13 +219,13 @@ export default function MobileSignup() {
           {/* STEP: PROFILE */}
           {step === "profile" && (
             <>
-              <h2 className="text-xl font-bold">Complete Profile</h2>
+              <h2 className="text-xl font-heading font-semibold text-foreground">Complete Profile</h2>
 
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your name"
-                className="w-full px-4 py-3 rounded-xl bg-surface border"
+                className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/60 dark:border-amber-500/20 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-amber-500/30"
               />
 
               <input
@@ -231,15 +233,15 @@ export default function MobileSignup() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Email (optional)"
                 type="email"
-                className="w-full px-4 py-3 rounded-xl bg-surface border"
+                className="w-full px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/60 dark:border-amber-500/20 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-amber-500/30"
               />
 
-              {error && <p className="text-sm text-red-400">{error}</p>}
+              {error && <p className="text-sm text-rose-500">{error}</p>}
 
               <button
                 onClick={handleSaveProfile}
                 disabled={loading}
-                className="w-full py-3 rounded-xl bg-accent text-black font-semibold"
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-700 to-orange-700 text-white font-semibold"
               >
                 Continue
               </button>
@@ -250,14 +252,14 @@ export default function MobileSignup() {
           {step === "success" && (
             <div className="text-center space-y-2">
               <div className="text-4xl">✅</div>
-              <p className="font-semibold">Welcome!</p>
-              <p className="text-sm text-muted">Redirecting…</p>
+              <p className="font-semibold text-foreground">Welcome!</p>
+              <p className="text-sm text-muted-foreground">Redirecting…</p>
             </div>
           )}
         </div>
 
         {/* FOOTER */}
-        <p className="text-xs text-muted text-center">
+        <p className="text-xs text-muted-foreground text-center">
           By continuing, you agree to our Terms & Privacy Policy
         </p>
       </div>

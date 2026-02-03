@@ -27,6 +27,7 @@ from .serializers import (
     VerifyOTPSerializer,
     CustomerSerializer,
     CustomerUpdateSerializer,
+    UserSerializer,
 )
 from .sms import send_sms
 
@@ -175,9 +176,8 @@ class AuthViewSet(ViewSet):
 
         dev_mode = is_dev_mode()
 
-        if dev_mode and code == DEV_TEST_OTP:
-            customer, created = Customer.objects.get_or_create(phone=phone)
-        else:
+        # Validate OTP
+        if not (dev_mode and code == DEV_TEST_OTP):
             try:
                 otp = OTP.objects.get(
                     phone=phone,
@@ -197,7 +197,60 @@ class AuthViewSet(ViewSet):
                 )
 
             otp.mark_used()
-            customer, created = Customer.objects.get_or_create(phone=phone)
+
+        # Handle customer creation/update
+        if request.user.is_authenticated:
+            # User is already logged in (e.g., via Google), update their customer with phone
+            try:
+                customer = Customer.objects.get(user=request.user)
+                if customer.phone and customer.phone != phone:
+                    return Response(
+                        {"error": "This account is already linked to a different phone number"},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+                customer.phone = phone
+                customer.save()
+                created = False
+            except Customer.DoesNotExist:
+                # Should not happen, but create customer if missing
+                customer = Customer.objects.create(
+                    user=request.user,
+                    phone=phone,
+                    auth_provider='phone'
+                )
+                created = True
+        else:
+            # Check if phone already exists in database
+            existing_customer = Customer.objects.filter(phone=phone).first()
+            if existing_customer:
+                # Phone number already exists
+                if existing_customer.user:
+                    # Phone is linked to an existing user - allow login
+                    user = existing_customer.user
+                    customer = existing_customer
+                    created = False
+                else:
+                    # Phone exists but no user linked (shouldn't happen, but handle gracefully)
+                    user = get_or_create_user_for_customer(existing_customer, username_hint=phone)
+                    customer = existing_customer
+                    created = False
+            else:
+                # Phone doesn't exist, create new customer
+                try:
+                    customer = Customer.objects.create(
+                        phone=phone,
+                        auth_provider='phone'
+                    )
+                    created = True
+                except Exception as e:
+                    # Handle any unexpected database errors gracefully
+                    return Response(
+                        {
+                            "status": "error",
+                            "message": "Unable to process phone number. Please try again."
+                        },
+                        status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    )
 
         user = get_or_create_user_for_customer(customer, username_hint=phone)
 
@@ -205,11 +258,27 @@ class AuthViewSet(ViewSet):
         user.backend = 'django.contrib.auth.backends.ModelBackend'
         login(request, user)
 
+        # Generate JWT tokens (consistent with Google login)
+        from rest_framework_simplejwt.tokens import RefreshToken
+        refresh = RefreshToken.for_user(user)
+        
+        # Set custom expiry for remember_me (default to 1 day for OTP)
+        remember_me = request.data.get("remember_me", False)
+        if remember_me:
+            refresh.set_exp(60 * 60 * 24 * 30)  # 30 days
+            access = refresh.access_token
+            access.set_exp(60 * 60)  # 1 hour access token
+        else:
+            # Use default expiry from settings
+            access = refresh.access_token
+
         return Response(
             {
                 "success": True,
                 "customer": CustomerSerializer(customer).data,
                 "is_new_customer": created or not bool(customer.name),
+                "access": str(access),
+                "refresh": str(refresh),
             },
             status=status.HTTP_200_OK,
         )
@@ -489,7 +558,6 @@ class AuthViewSet(ViewSet):
 # CUSTOMER PROFILE
 # ======================================================
 class CustomerViewSet(ViewSet):
-    authentication_classes = [SessionAuthentication]
     permission_classes = [IsAuthenticated]
 
     @action(detail=False, methods=["get"])
@@ -507,3 +575,17 @@ class CustomerViewSet(ViewSet):
         serializer.save()
         
         return Response(CustomerSerializer(customer).data)
+
+    @action(detail=False, methods=["get", "patch"])
+    def user(self, request):
+        """Get or update user profile with theme"""
+        user = request.user
+        
+        if request.method == "GET":
+            serializer = UserSerializer(user)
+            return Response(serializer.data)
+        elif request.method == "PATCH":
+            serializer = UserSerializer(user, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+            return Response(serializer.data)

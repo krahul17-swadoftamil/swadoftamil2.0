@@ -1,19 +1,37 @@
 // src/utils/media.js
 
-const API_BASE =
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
-
-export function resolveMediaUrl(path) {
-  if (!path) return null;
-
-  // Accept either a string path or an object that may contain a URL field.
-  if (typeof path === "object") {
-    const maybe = path.url || path.path || path.image || path.image_url;
-    if (!maybe) return null;
-    path = maybe;
+export const resolveMediaUrl = (path) => {
+  if (!path) {
+    return null;
   }
 
-  if (typeof path !== "string") return null;
-  if (path.startsWith("http")) return path;
-  return `${API_BASE}${path}`;
-}
+  // If already a full URL, return as-is
+  if (typeof path === "string" && (path.startsWith("http://") || path.startsWith("https://"))) {
+    console.debug("✅ [resolveMediaUrl] Full URL detected:", path);
+    return path;
+  }
+
+  // Handle non-string paths
+  if (typeof path !== "string") {
+    console.warn("⚠️ [resolveMediaUrl] path is not a string:", typeof path, path);
+    return null;
+  }
+
+  // Get Django API base URL (should be http://127.0.0.1:8000)
+  const apiBaseUrl = "http://127.0.0.1:8000";
+  
+  // Ensure path starts with /
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  
+  const fullUrl = `${apiBaseUrl}${normalizedPath}`;
+  
+  console.debug("🔗 [resolveMediaUrl] Resolved:", { 
+    input: path, 
+    normalized: normalizedPath, 
+    apiBase: apiBaseUrl, 
+    output: fullUrl 
+  });
+  
+  return fullUrl;
+};
+
