@@ -8,5 +8,10 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+// Without an API key getAuth() throws at import time and blanks the whole app,
+// so leave auth null and let Google sign-in report it instead.
+if (!firebaseConfig.apiKey) {
+  console.warn("Firebase config missing: set VITE_FIREBASE_* in swad-frontend/.env");
+}
+
+export const auth = firebaseConfig.apiKey ? getAuth(initializeApp(firebaseConfig)) : null;
